@@ -110,6 +110,7 @@
         var sp = document.createElement('span'); sp.innerHTML = esc(n.nodeValue).replace(unv, '<span class="unv">$1</span>');
         n.parentNode.replaceChild(sp, n);
       });
+      linkCalcs(box, meta.id);
       // Contraindication matrix legend words get a colour band.
       box.querySelectorAll('td').forEach(function (td) {
         var m = td.textContent.trim().match(/^(Preferred|Acceptable|Caution|Hold|Avoid)\b/);
@@ -124,7 +125,7 @@
       // Search chunks: the section intro, then each h3 with the content under it.
       var chunk = { id: null, title: s.title, text: '' };
       Array.prototype.slice.call(box.childNodes).forEach(function (n) {
-        if (n.nodeName === 'H3') { s.subs.push(chunk); chunk = { id: n.id, title: n.textContent, text: '' }; }
+        if (n.nodeName === 'H3') { s.subs.push(chunk); chunk = { id: n.id, title: n.textContent.replace(/\s*Calculate$/, ''), text: '' }; }
         else chunk.text += ' ' + (n.textContent || '');
       });
       s.subs.push(chunk);
@@ -221,7 +222,8 @@
       '<a class="tool t-flag" href="#redflags">' + tIcon('flags') + '<b>Red flags</b><span>' + flags.length + ' danger signs</span></a>' +
       '<a class="tool" href="#drugs">' + tIcon('drugs') + '<b>Drug doses</b><span>A–Z · ' + Object.keys(drugN).length + ' medicines</span></a>' +
       '<a class="tool" href="#chapters">' + tIcon('chapters') + '<b>All chapters</b><span>' + book.chapters.length + ' conditions</span></a>' +
-      '<a class="tool" href="#saved">' + tIcon('saved') + '<b>Saved</b><span>' + (saved ? saved + ' section' + (saved > 1 ? 's' : '') : 'Bookmark sections') + '</span></a></div>';
+      '<a class="tool" href="#saved">' + tIcon('saved') + '<b>Saved</b><span>' + (saved ? saved + ' section' + (saved > 1 ? 's' : '') : 'Bookmark sections') + '</span></a>' +
+      (MC ? '<a class="tool t-calc" href="#calc">' + tIcon('calc') + '<b>Calculators</b><span>' + MC.list.length + ' scores and formulas: CHA₂DS₂-VA, CURB-65, eGFR, Wells…</span></a>' : '') + '</div>';
     if (last && chapters[last.id]) {
       var lc = chapters[last.id], ls = lc.sections.filter(function (x) { return x.n === last.sec; })[0];
       h += '<a class="resume" href="#' + last.id + (last.sec ? '-s' + last.sec : '') + '"><span class="resume-k">Continue reading</span><span class="resume-t">' + esc(lc.meta.title) + '</span>' +
@@ -311,6 +313,8 @@
     var h = '<div class="ch-head"><h2>' + esc(m.title) + '</h2>';
     if (m.status === 'approved') h += '<div class="draft-note ok"><span><b>' + esc(m.version) + ', approved by the author.</b> Evidence checked ' + fmtDate(m.checked) + '.</span></div>';
     else h += '<div class="draft-note"><span><b>Draft for review.</b> Not yet approved for clinical use. Doses and brands are being verified.</span></div>';
+    var cl = calcsFor(id);
+    if (cl.length) h += '<div class="ch-calcs"><span class="ch-calcs-k">' + tIcon('calc') + 'Calculators</span>' + cl.map(function (c) { return '<a class="chip" href="#calc/' + c.id + '">' + esc(c.short) + '</a>'; }).join('') + '</div>';
     h += '</div><nav class="chips" id="chips">';
     ch.sections.forEach(function (s) {
       if (!/^\d+$/.test(s.n) || s.n === '0') return;
@@ -410,8 +414,11 @@
         res.innerHTML = '<div class="hint-row">' + ['metformin', 'eGFR', 'emergency', 'Ramadan', 'potassium', 'amlodipine', 'pregnancy'].map(function (w) { return '<button class="chip" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>';
         return;
       }
+      var ch = MC ? MC.list.filter(function (c) { var hay = (c.name + ' ' + c.short + ' ' + c.about).toLowerCase(); return r.terms.length && r.terms.every(function (t) { return hay.indexOf(t) >= 0; }); }).slice(0, 4) : [];
+      var calcHtml = ch.map(function (c) { return '<a class="res res-calc" href="#calc/' + c.id + '"><div class="res-path">Calculator</div><div class="res-h">' + esc(c.name) + '</div><div class="res-snip">' + esc(c.about) + '</div></a>'; }).join('');
+      if (!r.hits.length && calcHtml) { res.innerHTML = calcHtml; return; }
       if (!r.hits.length) { res.innerHTML = '<p class="empty">Nothing found for “' + esc(inp.value) + '”. Try a generic drug name or a shorter word.</p>'; return; }
-      res.innerHTML = r.hits.map(function (h) {
+      res.innerHTML = calcHtml + r.hits.map(function (h) {
         var e = h.e, m = chapters[e.ch].meta, labels = book.sectionLabels || {};
         var path = m.title + (/^\d+$/.test(e.sec) && e.sec !== '0' ? ' · ' + e.sec + ' ' + (labels[e.sec] || e.secTitle) : ' · About');
         return '<a class="res" href="#' + e.ch + '-s' + e.sec + '" data-anchor="' + (e.id || '') + '"><div class="res-path">' + esc(path) + '</div>' +
@@ -421,7 +428,7 @@
     inp.value = lastQuery; inp.addEventListener('input', run); run();
     res.addEventListener('click', function (e) {
       var w = e.target.closest('[data-w]'); if (w) { inp.value = w.dataset.w; run(); return; }
-      var a = e.target.closest('.res'); if (!a) return;
+      var a = e.target.closest('.res'); if (!a || a.classList.contains('res-calc')) return;
       e.preventDefault();
       pending = { anchor: a.dataset.anchor || null, terms: search(inp.value).terms };
       location.hash = a.getAttribute('href').slice(1);
@@ -441,17 +448,193 @@
     }).join('') + '</div>';
   }
 
+
+  /* ---------- Calculators (logic in calc.js; this is the screen) ---------- */
+  var MC = window.MEDCALC || null;
+  var calcVals = {};   // calc id -> { field id: canonical value }
+  var CALC_ICON = '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h3.5"/>';
+  TOOL_ICON.calc = CALC_ICON;
+  // Score names that link from chapter text to their calculator (only in chapters the calculator lists).
+  var CALC_LINKS = [
+    [/CHA₂DS₂-VA(?!Sc)|CHA2DS2-VA(?!Sc)/, 'chadsva'], [/HAS-BLED/, 'hasbled'], [/CURB-65|CRB-65/, 'curb65'], [/two-level Wells|Two-level DVT Wells score|Wells score/, 'wellsdvt'],
+    [/\bPERC\b/, 'perc'], [/\bsPESI\b/, 'spesi'], [/Child[–-]Pugh/, 'childpugh'], [/MELD-Na|\bMELD\b/, 'meld'], [/FIB-4/, 'fib4'], [/\bAPRI\b/, 'apri'],
+    [/PHQ-9/, 'phq9'], [/GAD-7/, 'gad7'], [/STOP-BANG|STOP-Bang/, 'stopbang'], [/Epworth Sleepiness Scale|Epworth scale/, 'epworth'], [/Insomnia Severity Index/, 'isi'],
+    [/ABCD²|ABCD2/, 'abcd2'], [/NIHSS/, 'nihss'], [/\bGCS\b/, 'gcs'], [/\bCDAI\b/, 'cdai'], [/DAS28/, 'das28'], [/2010 ACR\/EULAR classification/, 'acreular'],
+    [/\bIPSS\b/, 'ipss'], [/\bDN4\b/, 'dn4'], [/STarT Back/, 'startback'], [/\bPOEM\b/, 'poem'], [/\bUAS7\b/, 'uas7'], [/Urticaria Control Test|\bUCT\b/, 'uct'],
+    [/Truelove[–-]Witts/, 'truelove'], [/\bKFRE\b/, 'kfre'], [/Cockcroft[–-]Gault/, 'crcl'], [/CKD-EPI/, 'egfr'], [/PREVENT/, 'prevent'], [/mMRC/, 'goldabe'],
+    [/\bFRAX\b/, 'fraxgc'], [/waist-to-height ratio|Waist-to-height ratio/, 'bmi'], [/Hb electrophoresis/, 'mentzer']
+  ];
+  function calcsFor(chId) {
+    return MC ? MC.list.filter(function (c) { return c.chapters.indexOf(chId) >= 0; })
+      .sort(function (a, b) { return a.chapters.indexOf(chId) - b.chapters.indexOf(chId); }) : [];
+  }
+  function linkCalcs(box, chId) {
+    if (!MC) return;
+    var rules = CALC_LINKS.filter(function (r) { return MC.byId[r[1]] && MC.byId[r[1]].chapters.indexOf(chId) >= 0; });
+    if (!rules.length) return;
+    var done = {};
+    // A heading that names a score gets a calculator button beside it.
+    box.querySelectorAll('h3').forEach(function (h) {
+      for (var i = 0; i < rules.length; i++) {
+        var rid = rules[i][1]; if (done[rid] || !rules[i][0].test(h.textContent)) continue;
+        done[rid] = 1;
+        var a = document.createElement('a'); a.className = 'calc-pill'; a.href = '#calc/' + rid;
+        a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + CALC_ICON + '</svg>Calculate';
+        h.appendChild(document.createTextNode(' ')); h.appendChild(a); return;
+      }
+    });
+    var tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), tn = [];
+    while (tw.nextNode()) tn.push(tw.currentNode);
+    tn.forEach(function (n) {
+      var p = n.parentNode; if (!p || p.closest && p.closest('a, .ev, h3, th, code')) return;
+      for (var i = 0; i < rules.length; i++) {
+        var rid = rules[i][1]; if (done[rid]) continue;
+        var m = n.nodeValue.match(rules[i][0]); if (!m) continue;
+        done[rid] = 1;
+        var after = n.splitText(m.index); after.nodeValue = after.nodeValue.slice(m[0].length);
+        var a = document.createElement('a'); a.className = 'calc-link'; a.href = '#calc/' + rid; a.title = 'Open the ' + MC.byId[rid].short + ' calculator';
+        a.innerHTML = esc(m[0]) + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + CALC_ICON + '</svg>';
+        n.parentNode.insertBefore(a, after);
+        return;
+      }
+    });
+  }
+
+  function calcRow(c) {
+    return '<a class="ch-row calc-row" href="#calc/' + c.id + '"><span class="ch-code">' + esc(c.short.length > 7 ? c.short.slice(0, 6) + '…' : c.short) + '</span><span class="ch-meta"><span class="ch-title">' + esc(c.name) +
+      '</span><span class="ch-sub">' + esc(c.about.split('. ')[0].replace(/\.$/, '')) + '</span></span>' + ICON_CHEV + '</a>';
+  }
+
+  function renderCalcList() {
+    setBar('Calculators', (MC ? MC.list.length : 0) + ' scores, criteria and formulas', false); setTab('calc');
+    if (!MC) { view.innerHTML = '<p class="empty">Calculators could not be loaded.</p>'; return; }
+    var recent = store.get('calcRecent', []).filter(function (id) { return MC.byId[id]; });
+    var h = searchField('cq', 'Find a calculator: CURB-65, eGFR, Wells…');
+    h += '<p class="tool-note">Every calculator shows its formula, source and the worked examples it was checked against. Results support, and do not replace, clinical judgement.</p>';
+    if (recent.length) h += '<div class="eyebrow">Recently used</div><div class="recent">' + recent.slice(0, 6).map(function (id) { return '<a class="chip" href="#calc/' + id + '">' + esc(MC.byId[id].short) + '</a>'; }).join('') + '</div>';
+    h += '<div id="cl"></div>';
+    view.innerHTML = h;
+    function draw(q) {
+      q = (q || '').toLowerCase().trim(); var out = '';
+      MC.cats.forEach(function (cat) {
+        var list = MC.list.filter(function (c) {
+          if (c.cat !== cat[0]) return false;
+          if (!q) return true;
+          var hay = (c.name + ' ' + c.short + ' ' + c.about + ' ' + c.chapters.map(function (id) { return chapters[id] ? chapters[id].meta.title : ''; }).join(' ')).toLowerCase();
+          return q.split(/\s+/).every(function (t) { return hay.indexOf(t) >= 0; });
+        });
+        if (list.length) out += '<div class="eyebrow">' + esc(cat[1]) + '</div><div class="ch-list">' + list.map(calcRow).join('') + '</div>';
+      });
+      document.getElementById('cl').innerHTML = out || '<p class="empty">No calculator matches “' + esc(q) + '”.</p>';
+    }
+    var inp = document.getElementById('cq'); inp.addEventListener('input', function () { draw(inp.value); }); draw('');
+    window.scrollTo(0, 0);
+  }
+
+  function unitOf(fl) { var u = store.get('unit.' + fl.id, null), all = [fl.unit].concat(fl.alt.map(function (a) { return a[0]; })); return all.indexOf(u) >= 0 ? u : fl.unit; }
+  function factorOf(fl, u) { if (u === fl.unit) return 1; var a = fl.alt.filter(function (x) { return x[0] === u; })[0]; return a ? a[1] : 1; }
+  function fmtIn(x) { return x == null || x === '' ? '' : String(+(+x).toPrecision(6)); }
+
+  function renderCalc(id) {
+    var c = MC && MC.byId[id]; if (!c) return renderCalcList();
+    var rec = store.get('calcRecent', []).filter(function (x) { return x !== id; }); rec.unshift(id); store.set('calcRecent', rec.slice(0, 8));
+    setBar(c.short, 'Calculator', true); setTab('calc');
+    var vals = calcVals[id] = calcVals[id] || {};
+    var h = '<div class="ch-head"><h2>' + esc(c.name) + '</h2><p class="calc-about">' + esc(c.about) + '</p></div><div class="calc-form">';
+    c.fields.forEach(function (fl) {
+      if (fl.t === 'head') { h += '<div class="cf-head">' + esc(fl.label) + '</div>'; return; }
+      if (fl.t === 'yn') {
+        var on = !!vals[fl.id];
+        h += '<button type="button" class="cf cf-yn' + (on ? ' on' : '') + '" data-id="' + fl.id + '" aria-pressed="' + on + '"><span class="cf-l">' + esc(fl.label) + (fl.hint ? '<small>' + esc(fl.hint) + '</small>' : '') + '</span>' +
+          (c.noPts ? '' : '<span class="cf-pts">' + (fl.pts > 0 ? '+' : '') + fl.pts + '</span>') + '<span class="sw"><i></i></span></button>';
+        return;
+      }
+      if (fl.t === 'sel') {
+        var cur = vals[fl.id] != null ? vals[fl.id] : fl.def, long = fl.opts.length > 3 || fl.opts.some(function (o) { return o[0].length > 22; });
+        h += '<div class="cf cf-sel"><div class="cf-l">' + esc(fl.label) + (fl.opt ? ' <em>optional</em>' : '') + (fl.hint ? '<small>' + esc(fl.hint) + '</small>' : '') + '</div><div class="opts' + (long ? ' long' : '') + '" data-id="' + fl.id + '">' +
+          fl.opts.map(function (o) {
+            var isOn = cur !== undefined && cur !== null && cur !== '' && String(cur) === String(o[1]);
+            var showPts = typeof o[1] === 'number' && c.id !== 'units';
+            return '<button type="button" class="opt' + (isOn ? ' on' : '') + '" data-v="' + esc(String(o[1])) + '"><span>' + esc(o[0]) + '</span>' + (showPts ? '<b>' + o[1] + '</b>' : '') + '</button>'; }).join('') + '</div></div>';
+        return;
+      }
+      var u = unitOf(fl), fac = factorOf(fl, u), shown = vals[fl.id] != null && vals[fl.id] !== '' ? fmtIn(vals[fl.id] / fac) : '';
+      h += '<label class="cf cf-num"><span class="cf-l">' + esc(fl.label) + (fl.opt ? ' <em>optional</em>' : '') + (fl.hint ? '<small>' + esc(fl.hint) + '</small>' : '') + '</span><span class="numwrap">' +
+        '<input type="text" inputmode="decimal" autocomplete="off" data-id="' + fl.id + '" value="' + esc(shown) + '" placeholder="–">' +
+        (fl.alt.length ? '<button type="button" class="unit" data-id="' + fl.id + '" aria-label="Change unit">' + esc(u) + ' ⇄</button>' : (u ? '<span class="unit fixed">' + esc(u) + '</span>' : '')) + '</span></label>';
+    });
+    h += '</div><button type="button" class="calc-reset" id="calcReset">Clear all</button>';
+    h += '<section class="calc-res" id="calcRes" aria-live="polite"></section>';
+    var chs = c.chapters.filter(function (x) { return chapters[x]; });
+    if (chs.length) h += '<div class="eyebrow">Used in these chapters</div><div class="recent wrap">' + chs.map(function (x) { return '<a class="chip" href="#' + x + '">' + esc(chapters[x].meta.title) + '</a>'; }).join('') + '</div>';
+    h += '<details class="sec calc-how"><summary><span class="sec-n">ƒ</span><span class="sec-t">Formula, source and checks</span>' + ICON_TW + '</summary><div class="sec-body prose">' +
+      '<h3>Formula</h3><p>' + esc(c.formula) + '</p><h3>Source</h3><p>' + esc(c.source) + '</p><h3>Checked against</h3><ul>' +
+      c.examples.map(function (ex) { return '<li>' + esc(ex.note) + ' → <b>' + esc(String(ex.out)) + '</b></li>'; }).join('') + '</ul></div></details>';
+    h += '<div class="calc-bar" id="calcBar"></div>';
+    view.innerHTML = h;
+    document.body.classList.add('in-calc');
+
+    var resEl = document.getElementById('calcRes'), bar = document.getElementById('calcBar');
+    function update() {
+      var r = MC.run(c, vals);
+      if (r.missing) {
+        var n = r.missing.length;
+        resEl.className = 'calc-res pending'; resEl.innerHTML = '<p>Answer ' + (n === 1 ? esc(r.missing[0].replace(/^\d+[a-z]?\.\s*/, '')) : n + ' more items') + ' to see the result.</p>';
+        bar.className = 'calc-bar pending'; bar.innerHTML = '<span class="cb-v">–</span><span class="cb-h">' + (n === 1 ? '1 item left' : n + ' items left') + '</span>';
+        return;
+      }
+      resEl.className = 'calc-res lv-' + r.lvl;
+      resEl.innerHTML = '<div class="cr-top"><span class="cr-v">' + esc(String(r.v)) + '</span><span class="cr-u">' + esc(r.u || '') + '</span></div><div class="cr-h">' + esc(r.h) + '</div>' +
+        '<p class="cr-t">' + esc(r.t) + '</p>' + (r.x && r.x.length ? '<ul class="cr-x">' + r.x.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+      bar.className = 'calc-bar lv-' + r.lvl; bar.innerHTML = '<span class="cb-v">' + esc(String(r.v)) + ' <small>' + esc(r.u || '') + '</small></span><span class="cb-h">' + esc(r.h) + '</span>';
+    }
+    bar.addEventListener('click', function () { resEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    view.querySelectorAll('.cf-yn').forEach(function (b) {
+      b.addEventListener('click', function () { var on = !vals[b.dataset.id]; vals[b.dataset.id] = on ? 1 : 0; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); update(); });
+    });
+    view.querySelectorAll('.opts').forEach(function (g) {
+      g.addEventListener('click', function (e) {
+        var o = e.target.closest('.opt'); if (!o) return;
+        var fl = c.fields.filter(function (x) { return x.id === g.dataset.id; })[0], same = String(vals[fl.id]) === o.dataset.v && fl.opt;
+        vals[fl.id] = same ? '' : (typeof fl.opts[0][1] === 'number' ? +o.dataset.v : o.dataset.v);
+        g.querySelectorAll('.opt').forEach(function (x) { x.classList.toggle('on', !same && x === o); });
+        update();
+      });
+    });
+    view.querySelectorAll('.cf-num input').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var fl = c.fields.filter(function (x) { return x.id === inp.dataset.id; })[0], t = inp.value.replace(',', '.').trim(), n = parseFloat(t);
+        vals[fl.id] = t === '' || isNaN(n) ? '' : n * factorOf(fl, unitOf(fl));
+        var bad = t !== '' && (isNaN(n) || (fl.min != null && vals[fl.id] < fl.min) || (fl.max != null && vals[fl.id] > fl.max));
+        inp.parentNode.classList.toggle('bad', bad);
+        update();
+      });
+    });
+    view.querySelectorAll('button.unit').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var fl = c.fields.filter(function (x) { return x.id === b.dataset.id; })[0], all = [fl.unit].concat(fl.alt.map(function (a) { return a[0]; }));
+        var nu = all[(all.indexOf(unitOf(fl)) + 1) % all.length]; store.set('unit.' + fl.id, nu); b.textContent = nu + ' ⇄';
+        var inp = b.parentNode.querySelector('input'); if (vals[fl.id] !== '' && vals[fl.id] != null) inp.value = fmtIn(vals[fl.id] / factorOf(fl, nu));
+      });
+    });
+    document.getElementById('calcReset').addEventListener('click', function () { calcVals[id] = {}; renderCalc(id); });
+    update();
+    window.scrollTo(0, 0);
+  }
+
   /* ---------- Router: #, #search, #saved, #<chapter>, #<chapter>-s<N> ---------- */
   var pending = null;
   function route() {
     var h = location.hash.replace(/^#/, '');
     sheet.hidden = true;
     if (!book || document.body.classList.contains('gated')) return;
-    document.body.classList.remove('is-home');
+    document.body.classList.remove('is-home', 'in-calc');
     if (!h) return renderHome();
     if (h === 'chapters' || h.indexOf('chapters:') === 0) return renderChapters(h.split(':')[1]);
     if (h === 'drugs') return renderDrugs();
     if (h === 'redflags') return renderFlags();
+    if (h === 'calc') return renderCalcList();
+    if (h.indexOf('calc/') === 0) return renderCalc(h.slice(5));
     if (h === 'search') return renderSearch();
     if (h === 'saved') return renderSaved();
     if (h === 'admin' && window.OPDAuth && window.OPDAuth.isAdmin()) { setBar('Admin', 'Approve doctors and update chapters', true); setTab('admin'); return window.OPDAuth.renderAdmin(view); }
