@@ -1010,6 +1010,90 @@
     examples: [{ in: { an: 'glu', dir: 'c', val: 180 }, out: '9.99', note: '180 mg/dL ÷ 18.016 = 9.99 mmol/L' }, { in: { an: 'cr', dir: 's', val: 88.4 }, out: '1.00', note: '88.4 µmol/L = 1.00 mg/dL' }]
   });
 
+
+  /* ---------- Interpretation bands: every possible result, shown under the result with the patient's band marked.
+     Numeric band: [from, to, range label, meaning, level] matches from <= score < to. Text band: [key, range label, meaning, level] matches the shown result. */
+  var I = Infinity;
+  var BANDS = {
+    egfr: [[90, I, '90 or more (G1)', 'Normal or high; CKD only with another marker of damage', 'ok'], [60, 90, '60–89 (G2)', 'Mildly decreased; CKD only with another marker of damage', 'ok'],
+      [45, 60, '45–59 (G3a)', 'Mildly to moderately decreased', 'warn'], [30, 45, '30–44 (G3b)', 'Moderately to severely decreased', 'warn'],
+      [15, 30, '15–29 (G4)', 'Severely decreased; refer to nephrology', 'bad'], [0, 15, 'Below 15 (G5)', 'Kidney failure', 'bad']],
+    crcl: [[50, I, '50 mL/min or more', 'Usually standard doses; check the drug table', 'ok'], [30, 50, '30–49 mL/min', 'Many drugs need a lower dose', 'warn'],
+      [15, 30, '15–29 mL/min', 'Many drugs reduced or avoided (e.g. dabigatran contraindicated)', 'bad'], [0, 15, 'Below 15 mL/min', 'Most renally cleared drugs avoided; specialist advice', 'bad']],
+    kdigo: function (v) { return [['G1 A1', 'G1–G2 with A1', 'Low risk (green); CKD only with another marker of damage', 'ok'],
+      ['*mod', 'G1–G2 A2, or G3a A1', 'Moderately increased risk (yellow)', 'warn'], ['*high', 'G1–G2 A3, G3a A2, or G3b A1', 'High risk (orange)', 'bad'],
+      ['*vh', 'G3a A3, G3b A2–A3, or any G4–G5', 'Very high risk (red); refer', 'bad']]; },
+    kfre: [[0, 3, 'Under 3% in 5 years', 'Low risk; keep treating to slow progression', 'ok'], [3, 40, '3% to under 40% in 5 years', 'KDIGO: refer to nephrology at 3–5% or more', 'warn'],
+      [40, I, '40% or more in 5 years', 'Plan kidney replacement therapy with nephrology', 'bad']],
+    chadsva: [[0, 1, '0', 'Anticoagulation not needed for stroke prevention', 'ok'], [1, 2, '1', 'Anticoagulation should be considered', 'warn'], [2, I, '2 or more', 'Anticoagulation recommended', 'bad']],
+    hasbled: [[0, 2, '0–1', 'Low bleeding risk', 'ok'], [2, 3, '2', 'Moderate bleeding risk', 'warn'], [3, I, '3 or more', 'High bleeding risk: fix modifiable factors, review more often (not a reason alone to stop OAC)', 'bad']],
+    prevent: [[0, 3, 'Under 3%', 'Low risk: lifestyle advice', 'ok'], [3, 5, '3% to under 5%', 'Borderline: discuss a statin; risk enhancers favour it', 'warn'],
+      [5, 10, '5% to under 10%', 'Intermediate: discuss a statin; South Asian ancestry is a risk enhancer', 'warn'], [10, I, '10% or more', 'High: statin indicated', 'bad']],
+    ldl: [[0, 100, 'Below 100 mg/dL', 'Meets the goal for borderline or intermediate risk (lower goals for higher risk)', 'ok'],
+      [100, 190, '100–189 mg/dL', 'Above most goals; compare with the patient\'s risk group', 'warn'], [190, I, '190 mg/dL or more', 'High-intensity statin without risk calculation; think of FH', 'bad']],
+    qtc: function (v) { var l = v.sex === 'f' ? 460 : 450; return [[0, l + 1, l + ' ms or less', 'Normal', 'ok'], [l + 1, 500, (l + 1) + '–499 ms', 'Prolonged: avoid adding QT-prolonging drugs', 'warn'], [500, I, '500 ms or more', 'Markedly prolonged: high torsade risk', 'bad']]; },
+    wellsdvt: [[-I, 2, '1 or less', 'DVT unlikely: D-dimer first', 'ok'], [2, I, '2 or more', 'DVT likely: ultrasound', 'bad']],
+    wellspe: [[-I, 4.01, '4 or less', 'PE unlikely: D-dimer first', 'warn'], [4.01, I, 'More than 4', 'PE likely: CT pulmonary angiography', 'bad']],
+    perc: [['Negative', 'All 8 absent', 'PE ruled out if suspicion was already low', 'ok'], ['Positive', 'Any present', 'Not ruled out: use Wells and D-dimer', 'warn']],
+    spesi: [[0, 1, '0', 'Low risk (30-day mortality about 1%): home treatment may be possible', 'ok'], [1, I, '1 or more', 'Not low risk (about 10%): admit', 'bad']],
+    curb65: function (v) {
+      return v.urea != null && v.urea !== '' ? [[0, 2, 'CURB-65 0–1', 'Low risk (under 3%): usually home', 'ok'], [2, 3, 'CURB-65 2', 'Moderate risk (about 9%): short admission or close follow-up', 'warn'], [3, I, 'CURB-65 3–5', 'High risk (15–40%): admit urgently', 'bad']]
+        : [[0, 1, 'CRB-65 0', 'Low risk (under 1%): usually home', 'ok'], [1, 3, 'CRB-65 1–2', 'Intermediate risk (1–10%): consider hospital assessment', 'warn'], [3, I, 'CRB-65 3–4', 'High risk (over 10%): urgent admission', 'bad']];
+    },
+    goldabe: [['Group A', 'Group A', 'mMRC 0–1 and CAT under 10, no exacerbation risk: a long-acting bronchodilator (LAMA)', 'ok'],
+      ['Group B', 'Group B', 'mMRC 2+ or CAT 10+, no exacerbation risk: LABA + LAMA', 'warn'], ['Group E', 'Group E', '2+ moderate or 1+ hospitalised exacerbation: LABA + LAMA, ICS if eosinophils 300+', 'bad']],
+    gina: [[0, 1, '0', 'Well controlled', 'ok'], [1, 3, '1–2', 'Partly controlled', 'warn'], [3, I, '3–4', 'Uncontrolled', 'bad']],
+    packyr: [[0, 10, 'Under 10', 'Lower cumulative exposure', 'ok'], [10, 20, '10–19', 'Moderate exposure', 'warn'], [20, I, '20 or more', 'Heavy exposure (lung cancer screening threshold in USPSTF 2021)', 'bad']],
+    childpugh: [[5, 7, '5–6 (Class A)', 'Well-compensated disease', 'ok'], [7, 10, '7–9 (Class B)', 'Significant compromise; many drugs need a lower dose', 'warn'], [10, I, '10–15 (Class C)', 'Decompensated; transplant assessment', 'bad']],
+    meld: [[0, 10, 'Under 10', '90-day mortality about 2%', 'ok'], [10, 15, '10–14', '90-day mortality about 6%', 'warn'], [15, 20, '15–19', 'About 6%; refer for transplant assessment', 'bad'],
+      [20, 30, '20–29', 'About 20%', 'bad'], [30, 40, '30–39', 'About 50%', 'bad'], [40, I, '40', 'Over 70%', 'bad']],
+    fib4: function (v) { var lo = v.age > 65 ? 2.0 : 1.3, L = v.age > 65 ? '2.0' : '1.3';
+      var b = [[0, lo, 'Below ' + L + (v.age > 65 ? ' (over 65)' : ''), 'Low risk of advanced fibrosis: repeat in 1–3 years', 'ok'], [lo, 2.6701, L + '–2.67', 'Indeterminate: elastography or ELF', 'warn'], [2.6701, I, 'Above 2.67', 'High risk: refer for specialist staging', 'bad']];
+      if (v.ctx === 'hcv') b.push([3.2501, I, 'Above 3.25 (hepatitis C)', 'Presume cirrhosis (AASLD)', 'bad']); return b; },
+    apri: [[0, 0.5001, '0.5 or less', 'Significant fibrosis not suggested (does not exclude it)', 'ok'], [0.5001, 1.0001, 'Above 0.5 to 1', 'Significant fibrosis suggested', 'warn'], [1.0001, I, 'Above 1', 'Cirrhosis suggested', 'bad']],
+    truelove: [['Mild', 'Mild', 'Fewer than 4 stools a day, no systemic features', 'ok'], ['Moderate', 'Moderate', 'Between mild and severe', 'warn'], ['Severe', 'Severe', '6+ bloody stools plus fever, tachycardia, anaemia or raised ESR/CRP: admit', 'bad']],
+    abcd2: [[0, 4, '0–3', 'Low (2-day stroke risk about 1%)', 'ok'], [4, 6, '4–5', 'Moderate (about 4%)', 'warn'], [6, I, '6–7', 'High (about 8%)', 'bad'], ['*all', 'Any score', 'Every suspected TIA: aspirin now and specialist review within 24 hours', 'info']],
+    nihss: [[0, 1, '0', 'No stroke symptoms', 'ok'], [1, 4, '1–3', 'Minor stroke (DAPT criterion: 3 or less)', 'ok'], [4, 5, '4', 'Minor stroke', 'warn'], [5, 16, '5–15', 'Moderate stroke', 'bad'], [16, 21, '16–20', 'Moderate to severe', 'bad'], [21, I, '21–42', 'Severe stroke', 'bad']],
+    gcs: [[15, I, '15', 'Normal', 'ok'], [13, 15, '13–14', 'Mild impairment', 'warn'], [9, 13, '9–12', 'Moderate impairment', 'bad'], [3, 9, '3–8', 'Severe (coma): protect the airway', 'bad']],
+    dn4: [[0, 4, '0–3', 'Neuropathic pain less likely', 'ok'], [4, I, '4–10', 'Neuropathic pain likely', 'warn']],
+    phq9: [[0, 5, '0–4', 'Minimal', 'ok'], [5, 10, '5–9', 'Mild', 'ok'], [10, 15, '10–14', 'Moderate', 'warn'], [15, 20, '15–19', 'Moderately severe', 'bad'], [20, I, '20–27', 'Severe', 'bad'],
+      ['*q9', 'Item 9 above 0', 'Ask about suicide risk the same day, whatever the total', 'bad']],
+    gad7: [[0, 5, '0–4', 'Minimal', 'ok'], [5, 10, '5–9', 'Mild', 'ok'], [10, 15, '10–14', 'Moderate (10+ suggests possible GAD)', 'warn'], [15, I, '15–21', 'Severe', 'bad']],
+    isi: [[0, 8, '0–7', 'No clinically significant insomnia', 'ok'], [8, 15, '8–14', 'Subthreshold insomnia', 'warn'], [15, 22, '15–21', 'Moderate insomnia', 'bad'], [22, I, '22–28', 'Severe insomnia', 'bad']],
+    epworth: [[0, 11, '0–10', 'Normal daytime sleepiness', 'ok'], [11, 13, '11–12', 'Mild excessive sleepiness', 'warn'], [13, 16, '13–15', 'Moderate excessive sleepiness', 'warn'], [16, I, '16–24', 'Severe excessive sleepiness', 'bad']],
+    stopbang: [[0, 3, '0–2', 'Low risk', 'ok'], [3, 5, '3–4', 'Intermediate risk (high if 2+ STOP items with male sex, BMI over 35 or neck over 40 cm)', 'warn'], [5, I, '5–8', 'High risk of moderate to severe OSA', 'bad']],
+    acreular: [[0, 6, '0–5', 'Does not meet criteria (early seronegative RA can score low)', 'warn'], [6, I, '6–10', 'Definite RA', 'bad']],
+    cdai: [[0, 2.8001, '2.8 or less', 'Remission', 'ok'], [2.8001, 10.0001, 'Above 2.8 to 10', 'Low activity', 'ok'], [10.0001, 22.0001, 'Above 10 to 22', 'Moderate activity', 'warn'], [22.0001, I, 'Above 22', 'High activity', 'bad']],
+    das28: [[0, 2.6, 'Below 2.6', 'Remission', 'ok'], [2.6, 3.2001, '2.6–3.2', 'Low activity', 'ok'], [3.2001, 5.1001, 'Above 3.2 to 5.1', 'Moderate activity', 'warn'], [5.1001, I, 'Above 5.1', 'High activity', 'bad']],
+    fraxgc: [[0, 30, 'Adjusted MOF under 30% (and hip under 4.5%)', 'Compare with the Pakistan FRAX thresholds in the osteoporosis chapter', 'warn'], [30, I, 'MOF 30% or more, or hip 4.5% or more', 'Very high risk on steroids: treat, consider referral', 'bad']],
+    startback: [['Low risk', 'Low (total 0–3)', 'Reassurance, keep active, self-management', 'ok'], ['Medium risk', 'Medium (total 4+, psychosocial 0–3)', 'Physiotherapy', 'warn'], ['High risk', 'High (total 4+, psychosocial 4–5)', 'Psychologically informed physiotherapy', 'bad']],
+    ipss: [[0, 8, '0–7', 'Mild symptoms', 'ok'], [8, 20, '8–19', 'Moderate symptoms', 'warn'], [20, I, '20–35', 'Severe symptoms', 'bad']],
+    feverpain: [[0, 2, '0–1', 'Strep 13–18%: no antibiotic', 'ok'], [2, 4, '2–3', 'Strep 34–40%: no antibiotic or back-up prescription', 'warn'], [4, I, '4–5', 'Strep 62–65%: immediate or back-up antibiotic', 'bad']],
+    centor: [[0, 3, 'Centor 0–2', 'Antibiotic unlikely to help', 'ok'], [3, I, 'Centor 3–4', 'Consider antibiotic or rapid strep test', 'bad']],
+    poem: [[0, 3, '0–2', 'Clear or almost clear', 'ok'], [3, 8, '3–7', 'Mild', 'ok'], [8, 17, '8–16', 'Moderate', 'warn'], [17, 25, '17–24', 'Severe', 'bad'], [25, I, '25–28', 'Very severe', 'bad']],
+    uas7: [[0, 1, '0', 'Itch- and hive-free', 'ok'], [1, 7, '1–6', 'Well-controlled', 'ok'], [7, 16, '7–15', 'Mild activity', 'warn'], [16, 28, '16–27', 'Moderate activity', 'bad'], [28, I, '28–42', 'Severe activity', 'bad']],
+    uct: [[0, 12, '0–11', 'Poorly controlled', 'bad'], [12, 16, '12–15', 'Well controlled', 'warn'], [16, I, '16', 'Completely controlled', 'ok']],
+    bmi: [[0, 18.5, 'Below 18.5', 'Underweight', 'warn'], [18.5, 23, '18.5–22.9', 'Healthy weight (Asian)', 'ok'], [23, 27.5, '23–27.4', 'Increased risk / overweight (Asian)', 'warn'], [27.5, I, '27.5 or more', 'Obesity (Asian)', 'bad']],
+    hba1c: [[0, 5.7, 'Below 5.7% (39 mmol/mol)', 'Normal', 'ok'], [5.7, 6.5, '5.7–6.4% (39–47)', 'Prediabetes', 'warn'], [6.5, I, '6.5% or more (48+)', 'Diabetes range (confirm unless symptomatic)', 'bad']],
+    corrca: [[0, 7.5, 'Below 7.5 mg/dL', 'Markedly low', 'bad'], [7.5, 8.5, '7.5–8.4 mg/dL', 'Low', 'warn'], [8.5, 10.5001, '8.5–10.5 mg/dL', 'Normal', 'ok'], [10.5001, 12.0001, 'Above 10.5 to 12 mg/dL', 'High: check PTH', 'warn'], [12.0001, I, 'Above 12 mg/dL', 'Markedly high: same-day care', 'bad']],
+    mentzer: [[0, 13, 'Below 13', 'Favours thalassaemia trait', 'info'], [13, 13.0001, '13', 'Borderline', 'info'], [13.0001, I, 'Above 13', 'Favours iron deficiency', 'info']]
+  };
+  function bandsFor(calc, v, res) {
+    var b = BANDS[calc.id]; if (!b || !res || res.missing) return null;
+    if (typeof b === 'function') b = b(v);
+    var num = parseFloat(String(res.v).replace(/[^0-9.\-]/g, ''));
+    return b.map(function (x) {
+      var on;
+      if (typeof x[0] === 'number') { on = !isNaN(num) && num >= x[0] && num < x[1]; return { r: x[2], t: x[3], lvl: x[4], on: on }; }
+      if (x[0] === '*all') on = true;
+      else if (x[0] === '*q9') on = +v.q9 > 0;
+      else if (x[0].charAt(0) === '*') on = { '*mod': 'warn', '*high': 'high', '*vh': 'vh' }[x[0]] === kdigoKey(res);
+      else on = String(res.v) === x[0];
+      return { r: x[1], t: x[2], lvl: x[3], on: on };
+    });
+  }
+  function kdigoKey(res) { return /Very high/.test(res.h) ? 'vh' : /High/.test(res.h) ? 'high' : /Moderately/.test(res.h) ? 'warn' : ''; }
+
   /* ---------- Categories, lookup and runner ---------- */
   var CATS = [['kidney', 'Kidney and urology'], ['heart', 'Heart and vessels'], ['clot', 'Blood clots'], ['lung', 'Lungs'], ['liver', 'Liver'], ['gut', 'Gut'],
     ['brain', 'Brain and nerves'], ['mind', 'Mental health and sleep'], ['bone', 'Joints and bones'], ['infect', 'Infection'], ['skin', 'Skin'], ['endo', 'Metabolic and lab tools']];
@@ -1027,6 +1111,7 @@
     });
     if (missing.length) return { missing: missing };
     var res = calc.compute(v);
+    if (res && !res.missing) res.bands = bandsFor(calc, v, res);
     return res || { missing: ['more information'] };
   }
 

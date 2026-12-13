@@ -585,7 +585,9 @@
       }
       resEl.className = 'calc-res lv-' + r.lvl;
       resEl.innerHTML = '<div class="cr-top"><span class="cr-v">' + esc(String(r.v)) + '</span><span class="cr-u">' + esc(r.u || '') + '</span></div><div class="cr-h">' + esc(r.h) + '</div>' +
-        '<p class="cr-t">' + esc(r.t) + '</p>' + (r.x && r.x.length ? '<ul class="cr-x">' + r.x.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+        '<p class="cr-t"><b>Interpretation:</b> ' + esc(r.t) + '</p>' + (r.x && r.x.length ? '<ul class="cr-x">' + r.x.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
+        (r.bands && r.bands.length ? '<div class="bands"><div class="bands-k">All interpretations</div>' + r.bands.map(function (b) {
+          return '<div class="band b-' + b.lvl + (b.on ? ' on' : '') + '"><span class="band-r">' + esc(b.r) + '</span><span class="band-t">' + esc(b.t) + '</span>' + (b.on ? '<span class="band-you">This patient</span>' : '') + '</div>'; }).join('') + '</div>' : '');
       bar.className = 'calc-bar lv-' + r.lvl; bar.innerHTML = '<span class="cb-v">' + esc(String(r.v)) + ' <small>' + esc(r.u || '') + '</small></span><span class="cb-h">' + esc(r.h) + '</span>';
     }
     bar.addEventListener('click', function () { resEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
