@@ -1079,9 +1079,9 @@
     mentzer: [[0, 13, 'Below 13', 'Favours thalassaemia trait', 'info'], [13, 13.0001, '13', 'Borderline', 'info'], [13.0001, I, 'Above 13', 'Favours iron deficiency', 'info']]
   };
   function bandsFor(calc, v, res) {
-    var b = BANDS[calc.id]; if (!b || !res || res.missing) return null;
+    var b = BANDS[calc.id] || calc.bands; if (!b || !res || res.missing) return null;
     if (typeof b === 'function') b = b(v);
-    var num = parseFloat(String(res.v).replace(/[^0-9.\-]/g, ''));
+    var num = res.bv != null ? res.bv : parseFloat(String(res.v).replace(/[^0-9.\-]/g, ''));
     return b.map(function (x) {
       var on;
       if (typeof x[0] === 'number') { on = !isNaN(num) && num >= x[0] && num < x[1]; return { r: x[2], t: x[3], lvl: x[4], on: on }; }
@@ -1094,9 +1094,636 @@
   }
   function kdigoKey(res) { return /Very high/.test(res.h) ? 'vh' : /High/.test(res.h) ? 'high' : /Moderately/.test(res.h) ? 'warn' : ''; }
 
+
+  /* =====================================================================
+     Standard calculators beyond the chapters (library completion, Dec 2026)
+     ===================================================================== */
+  // Additive score helper: sums the listed fields, finds the band, and reports it.
+  function bandOf(b, s) { for (var i = 0; i < b.length; i++) if (typeof b[i][0] === 'number' && s >= b[i][0] && s < b[i][1]) return b[i]; return null; }
+  function scored(d) {
+    d.compute = d.compute || function (v) {
+      var s = sum(v, d.ids), b = bandOf(d.bands, s);
+      return { v: r(s, 1), u: d.max != null ? '/ ' + d.max : 'points', lvl: b[4], h: b[3].split(':')[0], t: b[3] + (d.note ? ' ' + d.note : ''), x: d.extra ? d.extra(v, s) : [] };
+    };
+    C.push(d);
+  }
+  function opts07(a0, a4, a7) { return [[ '0: ' + a0, 0], ['1', 1], ['2', 2], ['3', 3], ['4: ' + a4, 4], ['5', 5], ['6', 6], ['7: ' + a7, 7]]; }
+
+  /* ----- Heart and vessels ----- */
+  scored({ id: 'heart', name: 'HEART score (chest pain)', short: 'HEART', cat: 'heart', chapters: ['ihd'], max: 10, ids: ['hh', 'he', 'ha', 'hr', 'ht'],
+    about: 'Risk of a major cardiac event within 6 weeks in a patient with chest pain. Needs an ECG and a troponin.',
+    fields: [sel('hh', 'History', [['Slightly suspicious', 0], ['Moderately suspicious', 1], ['Highly suspicious', 2]]),
+      sel('he', 'ECG', [['Normal', 0], ['Non-specific repolarisation change (LBBB, LVH, paced, digoxin)', 1], ['Significant ST deviation', 2]]),
+      sel('ha', 'Age', [['Under 45', 0], ['45–64', 1], ['65 or older', 2]]),
+      sel('hr', 'Risk factors (diabetes, smoking, hypertension, high cholesterol, family history, obesity)', [['None known', 0], ['1–2', 1], ['3 or more, or known atherosclerotic disease', 2]]),
+      sel('ht', 'Initial troponin', [['Normal', 0], ['1–3 × upper limit', 1], ['More than 3 × upper limit', 2]])],
+    bands: [[0, 4, '0–3', 'Low risk: 6-week MACE about 1.7%. Early discharge may be considered with follow-up', 'ok'], [4, 7, '4–6', 'Moderate risk: MACE about 17%. Admit for observation and further testing', 'warn'], [7, I, '7–10', 'High risk: MACE 50–65%. Early invasive strategy; transfer to cardiology', 'bad']],
+    formula: 'History, ECG, Age, Risk factors, Troponin: 0–2 each; total 0–10.', source: 'Six AJ, Backus BE, Kelder JC. Chest pain in the emergency room: value of the HEART score. Neth Heart J 2008;16:191–6. Backus BE et al. Int J Cardiol 2013;168:2153–8.',
+    examples: [{ in: { hh: 1, he: 0, ha: 1, hr: 1, ht: 0 }, out: 3, note: 'Six 2008 scoring: 3 = low risk' }, { in: { hh: 2, he: 2, ha: 2, hr: 2, ht: 1 }, out: 9, note: 'High risk' }] });
+
+  scored({ id: 'timi', name: 'TIMI score (unstable angina / NSTEMI)', short: 'TIMI', cat: 'heart', chapters: ['ihd'], max: 7, ids: ['t1', 't2', 't3', 't4', 't5', 't6', 't7'],
+    about: '14-day risk of death, new or recurrent MI, or urgent revascularisation in unstable angina or NSTEMI.',
+    fields: [yn('t1', 'Age 65 or older'), yn('t2', '3 or more coronary risk factors (family history, hypertension, high cholesterol, diabetes, smoker)'), yn('t3', 'Known coronary stenosis of 50% or more'),
+      yn('t4', 'Aspirin use in the past 7 days'), yn('t5', '2 or more angina episodes in the past 24 hours'), yn('t6', 'ST deviation of 0.5 mm or more'), yn('t7', 'Raised cardiac marker')],
+    bands: [[0, 2, '0–1', '14-day event risk 4.7%', 'ok'], [2, 3, '2', '8.3%', 'ok'], [3, 4, '3', '13.2%', 'warn'], [4, 5, '4', '19.9%', 'bad'], [5, 6, '5', '26.2%', 'bad'], [6, I, '6–7', '40.9%', 'bad']],
+    note: 'Any ACS needs hospital care; the score helps the cardiology team choose an early invasive strategy (usually 3 or more).',
+    formula: 'One point per item, 0–7.', source: 'Antman EM et al. The TIMI risk score for unstable angina/non-ST elevation MI. JAMA 2000;284:835–42.',
+    examples: [{ in: { t1: 1, t3: 1, t6: 1 }, out: 3, note: 'Antman 2000: 3 = 13.2%' }] });
+
+  scored({ id: 'rcri', name: 'Revised Cardiac Risk Index (before surgery)', short: 'RCRI', cat: 'periop', chapters: ['ihd', 'hf'], max: 6, ids: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'],
+    about: 'Risk of major cardiac complications after non-cardiac surgery.',
+    fields: [yn('r1', 'High-risk surgery (intraperitoneal, intrathoracic or suprainguinal vascular)'), yn('r2', 'Ischaemic heart disease'), yn('r3', 'Heart failure'),
+      yn('r4', 'Stroke or TIA'), yn('r5', 'Diabetes on insulin'), yn('r6', 'Creatinine above 2 mg/dL (177 µmol/L)')],
+    bands: [[0, 1, '0', 'Class I: major cardiac event about 0.4% (3.9% in later validation)', 'ok'], [1, 2, '1', 'Class II: about 0.9% (6.0%)', 'ok'], [2, 3, '2', 'Class III: about 6.6% (10.1%)', 'warn'], [3, I, '3 or more', 'Class IV: about 11% (15% or more)', 'bad']],
+    formula: 'One point per predictor, 0–6.', source: 'Lee TH et al. Derivation and prospective validation of a simple index for prediction of cardiac risk of major noncardiac surgery. Circulation 1999;100:1043–9. Duceppe E et al. CCS guidelines 2017 (updated risks in brackets).',
+    examples: [{ in: { r1: 1, r5: 1 }, out: 2, note: 'Lee 1999: class III' }] });
+
+  scored({ id: 'orbit', name: 'ORBIT bleeding score (on anticoagulation)', short: 'ORBIT', cat: 'heart', chapters: ['af', 'vte'], max: 7, ids: ['o1', 'o2', 'o3', 'o4', 'o5'],
+    about: 'Major bleeding risk in AF patients on oral anticoagulants. ESC 2024 mentions it alongside HAS-BLED.',
+    fields: [yn('o1', 'Low haemoglobin (men below 13, women below 12 g/dL) or low haematocrit, or anaemia history', 2), yn('o2', 'Age over 74'), yn('o3', 'Previous bleeding', 2),
+      yn('o4', 'eGFR below 60'), yn('o5', 'Antiplatelet treatment')],
+    bands: [[0, 3, '0–2', 'Low risk: about 2.4 major bleeds per 100 patient-years', 'ok'], [3, 4, '3', 'Medium risk: about 4.7 per 100', 'warn'], [4, I, '4–7', 'High risk: about 8.1 per 100', 'bad']],
+    note: 'Use it to find and fix bleeding risks, not to withhold anticoagulation.',
+    formula: 'Haemoglobin/anaemia 2, age >74 1, bleeding history 2, eGFR <60 1, antiplatelet 1.', source: 'O\'Brien EC et al. The ORBIT bleeding score. Eur Heart J 2015;36:3258–64.',
+    examples: [{ in: { o1: 1, o2: 1 }, out: 3, note: "O'Brien 2015: medium" }] });
+
+  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid'],
+    about: 'Screens for peripheral artery disease from Doppler systolic pressures. Use the higher arm pressure and the higher ankle pressure of each leg.',
+    fields: [num('arm', 'Higher arm systolic pressure', { unit: 'mmHg', min: 50, max: 300 }), num('ank', 'Higher ankle pressure (dorsalis pedis or posterior tibial), this leg', { unit: 'mmHg', min: 0, max: 400 })],
+    compute: function (v) { var a = v.ank / v.arm, b = bandOf(this.bands, a);
+      return { v: f(a, 2), u: '', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Diabetes or CKD can stiffen arteries and give falsely high values; consider toe–brachial index.'] }; },
+    bands: [[0, 0.5, 'Below 0.50', 'Severe PAD: urgent vascular referral if rest pain or ulcer', 'bad'], [0.5, 0.905, '0.50–0.90', 'Peripheral artery disease: treat as ASCVD (statin, antiplatelet, risk factors)', 'bad'],
+      [0.905, 0.995, '0.91–0.99', 'Borderline', 'warn'], [0.995, 1.405, '1.00–1.40', 'Normal', 'ok'], [1.405, I, 'Above 1.40', 'Non-compressible arteries: test not valid; use toe–brachial index', 'warn']],
+    formula: 'ABI = ankle systolic pressure ÷ higher brachial systolic pressure.', source: 'Aboyans V et al. Measurement and interpretation of the ankle-brachial index: AHA scientific statement. Circulation 2012;126:2890–909.',
+    examples: [{ in: { arm: 140, ank: 112 }, out: '0.80', note: 'Hand calculation: 112 ÷ 140 = 0.80 (PAD)' }] });
+
+  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid'],
+    about: 'Mean arterial pressure, with the shock index if you add the pulse.',
+    fields: [num('sbp', 'Systolic BP', { unit: 'mmHg', min: 30, max: 300 }), num('dbp', 'Diastolic BP', { unit: 'mmHg', min: 10, max: 200 }), num('hr', 'Pulse', { unit: 'beats/min', min: 20, max: 250, opt: true })],
+    compute: function (v) { var m = (v.sbp + 2 * v.dbp) / 3, b = bandOf(this.bands, m), x = [];
+      if (v.hr) { var si = v.hr / v.sbp; x.push('Shock index ' + f(si, 2) + (si >= 1 ? ': 1.0 or more suggests shock; assess urgently.' : si >= 0.7 ? ': above the normal 0.5–0.7.' : ': normal (0.5–0.7).')); }
+      return { v: Math.round(m), u: 'mmHg', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: x }; },
+    bands: [[0, 65, 'Below 65', 'Low: organ perfusion at risk; treat as possible shock', 'bad'], [65, 70, '65–69', 'Borderline', 'warn'], [70, 106, '70–105', 'Normal range', 'ok'], [106, I, 'Above 105', 'High', 'warn']],
+    formula: 'MAP = (systolic + 2 × diastolic) ÷ 3. Shock index = pulse ÷ systolic BP.', source: 'Standard physiology. Surviving Sepsis Campaign 2021 (MAP target 65 mmHg). Allgöwer M, Burri C 1967 (shock index).',
+    examples: [{ in: { sbp: 120, dbp: 80 }, out: 93, note: 'Hand calculation: (120 + 160) ÷ 3 = 93' }] });
+
+  C.push({ id: 'duke', name: 'Duke treadmill score', short: 'Duke TMT', cat: 'heart', chapters: ['ihd'],
+    about: 'Prognosis from a Bruce-protocol exercise ECG.',
+    fields: [num('min', 'Exercise time (Bruce protocol)', { unit: 'min', min: 0, max: 30 }), num('st', 'Maximum ST deviation', { unit: 'mm', min: 0, max: 10 }),
+      sel('ang', 'Angina during the test', [['None', 0], ['Non-limiting angina', 1], ['Angina that stopped the test', 2]])],
+    compute: function (v) { var s = v.min - 5 * v.st - 4 * v.ang, b = bandOf(this.bands, s); return { v: f(s, 1), u: '', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[5, I, '5 or more', 'Low risk: 5-year survival about 97%', 'ok'], [-10, 5, '−10 to 4', 'Moderate risk: about 91%; further testing with cardiology', 'warn'], [-I, -10, '−11 or less', 'High risk: about 72%; refer for angiography', 'bad']],
+    formula: 'Score = exercise minutes − 5 × ST deviation (mm) − 4 × angina index (0 none, 1 non-limiting, 2 limiting).', source: 'Mark DB et al. Prognostic value of a treadmill exercise score in outpatients with suspected coronary artery disease. N Engl J Med 1991;325:849–53.',
+    examples: [{ in: { min: 9, st: 1, ang: 1 }, out: '0.0', note: 'Mark 1991: 9 − 5 − 4 = 0 (moderate)' }] });
+
+  /* ----- Blood clots and blood ----- */
+  scored({ id: 'geneva', name: 'Simplified revised Geneva score (PE)', short: 'Geneva', cat: 'clot', chapters: ['vte'], max: 9, ids: ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'],
+    about: 'Pre-test probability of pulmonary embolism without a judgement item. An alternative to Wells.',
+    fields: [yn('g1', 'Age over 65'), yn('g2', 'Previous DVT or PE'), yn('g3', 'Surgery or fracture within 1 month'), yn('g4', 'Active cancer'), yn('g5', 'One-sided leg pain'),
+      yn('g6', 'Haemoptysis'), sel('g7', 'Heart rate', [['Below 75', 0], ['75–94', 1], ['95 or more', 2]]), yn('g8', 'Pain on deep vein palpation and one-sided oedema')],
+    bands: [[0, 3, '0–2', 'PE unlikely: D-dimer first', 'warn'], [3, I, '3 or more', 'PE likely: CT pulmonary angiography', 'bad']],
+    formula: 'One point per item, heart rate 95+ scores 2. Two-level: 2 or less unlikely.', source: 'Klok FA et al. Simplification of the revised Geneva score. Arch Intern Med 2008;168:2131–6.',
+    examples: [{ in: { g1: 1, g5: 1, g7: 2 }, out: 4, note: 'Klok 2008: likely' }] });
+
+  scored({ id: 'padua', name: 'Padua score (VTE risk in medical inpatients)', short: 'Padua', cat: 'clot', chapters: ['vte'], max: 20, ids: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11'],
+    about: 'Whether an admitted medical patient needs VTE prophylaxis.',
+    fields: [yn('p1', 'Active cancer', 3), yn('p2', 'Previous VTE', 3), yn('p3', 'Reduced mobility (bed rest 3 days or more)', 3), yn('p4', 'Known thrombophilia', 3), yn('p5', 'Trauma or surgery within 1 month', 2),
+      yn('p6', 'Age 70 or older'), yn('p7', 'Heart or respiratory failure'), yn('p8', 'Acute MI or ischaemic stroke'), yn('p9', 'Acute infection or rheumatological disorder'), yn('p10', 'Obesity (BMI 30 or more)'), yn('p11', 'Hormonal treatment')],
+    bands: [[0, 4, '0–3', 'Low risk: prophylaxis not usually needed', 'ok'], [4, I, '4 or more', 'High risk: offer prophylaxis if bleeding risk allows', 'bad']],
+    formula: 'Weighted sum: 3-point, 2-point and 1-point items.', source: 'Barbar S et al. A risk assessment model for the identification of hospitalized medical patients at risk for VTE: the Padua Prediction Score. J Thromb Haemost 2010;8:2450–7.',
+    examples: [{ in: { p3: 1, p6: 1, p9: 1 }, out: 5, note: 'Barbar 2010: high' }] });
+
+  scored({ id: 'khorana', name: 'Khorana score (VTE risk in cancer)', short: 'Khorana', cat: 'clot', chapters: ['vte'], max: 6, ids: ['k1', 'k2', 'k3', 'k4', 'k5'],
+    about: 'Risk of VTE in an ambulatory patient starting chemotherapy.',
+    fields: [sel('k1', 'Cancer site', [['Other sites', 0], ['Lung, lymphoma, gynaecological, bladder or testicular', 1], ['Stomach or pancreas', 2]]),
+      yn('k2', 'Platelets 350 × 10⁹/L or more before chemotherapy'), yn('k3', 'Haemoglobin below 10 g/dL, or on red cell growth factors'), yn('k4', 'White cells above 11 × 10⁹/L'), yn('k5', 'BMI 35 or more')],
+    bands: [[0, 1, '0', 'Low risk: about 0.3–1.5% over 2.5 months', 'ok'], [1, 3, '1–2', 'Intermediate risk: about 2%', 'warn'], [3, I, '3 or more', 'High risk: about 7%; oncology may consider prophylaxis (ASCO uses 2 or more)', 'bad']],
+    formula: 'Site 0–2 + one point each for platelets, haemoglobin/ESA, white cells, BMI.', source: 'Khorana AA et al. Development and validation of a predictive model for chemotherapy-associated thrombosis. Blood 2008;111:4902–7. ASCO VTE guideline 2023.',
+    examples: [{ in: { k1: 2, k2: 1 }, out: 3, note: 'Khorana 2008: high' }] });
+
+  scored({ id: 'fourts', name: '4Ts score (heparin-induced thrombocytopenia)', short: '4Ts', cat: 'clot', chapters: ['vte'], max: 8, ids: ['f1', 'f2', 'f3', 'f4'],
+    about: 'Pre-test probability of HIT in a patient on heparin with falling platelets.',
+    fields: [sel('f1', 'Thrombocytopenia', [['Fall under 30%, or nadir below 10', 0], ['Fall 30–50%, or nadir 10–19 × 10⁹/L', 1], ['Fall over 50% and nadir 20 × 10⁹/L or more', 2]]),
+      sel('f2', 'Timing of the fall', [['Within 4 days with no recent heparin', 0], ['Probably 5–10 days but unclear, after day 10, or within 1 day with heparin 30–100 days ago', 1], ['Day 5–10, or within 1 day with heparin in the past 30 days', 2]]),
+      sel('f3', 'Thrombosis or other sequelae', [['None', 0], ['Progressive, recurrent or suspected thrombosis; non-necrotising skin lesions', 1], ['New thrombosis, skin necrosis or acute reaction after heparin bolus', 2]]),
+      sel('f4', 'Other cause for the low platelets', [['Definite', 0], ['Possible', 1], ['None apparent', 2]])],
+    bands: [[0, 4, '0–3', 'Low probability (under 5%): HIT unlikely', 'ok'], [4, 6, '4–5', 'Intermediate: stop heparin, start a non-heparin anticoagulant, send HIT antibodies', 'bad'], [6, I, '6–8', 'High: stop heparin, start a non-heparin anticoagulant, send HIT antibodies', 'bad']],
+    formula: 'Four items scored 0–2.', source: 'Lo GK et al. Evaluation of pretest clinical score (4 T\'s) for the diagnosis of heparin-induced thrombocytopenia. J Thromb Haemost 2006;4:759–65. ASH 2018 HIT guideline.',
+    examples: [{ in: { f1: 2, f2: 2, f3: 0, f4: 1 }, out: 5, note: 'Lo 2006: intermediate' }] });
+
+  C.push({ id: 'anc', name: 'Absolute neutrophil count', short: 'ANC', cat: 'blood', chapters: ['ra', 'uc', 'crohns', 'thyroid'],
+    about: 'Neutrophil count from the white cell count and differential. Used for DMARD, antithyroid and chemotherapy safety checks.',
+    fields: [num('wbc', 'White cell count', { unit: '×10⁹/L', alt: [['/µL', 0.001]], min: 0, max: 500 }), num('neu', 'Neutrophils (segmented)', { unit: '%', min: 0, max: 100 }), num('band', 'Band forms', { unit: '%', min: 0, max: 100, opt: true })],
+    compute: function (v) { var a = v.wbc * ((v.neu + (+v.band || 0)) / 100), b = bandOf(this.bands, a); return { v: f(a, 2), u: '×10⁹/L', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 0.5, 'Below 0.5', 'Severe neutropenia: high infection risk; fever needs same-day admission', 'bad'], [0.5, 1, '0.5–0.99', 'Moderate neutropenia', 'bad'], [1, 1.5, '1.0–1.49', 'Mild neutropenia (benign ethnic neutropenia is common)', 'warn'], [1.5, I, '1.5 or more', 'Normal', 'ok']],
+    formula: 'ANC = WBC × (neutrophils % + bands %) ÷ 100.', source: 'Standard haematology definition; CTCAE v5 neutropenia grades.',
+    examples: [{ in: { wbc: 3.2, neu: 40, band: 5 }, out: '1.44', note: 'Hand calculation: 3.2 × 0.45 = 1.44' }] });
+
+  C.push({ id: 'retic', name: 'Reticulocyte production index', short: 'RPI', cat: 'blood', chapters: ['ida', 'b12'],
+    about: 'Corrects the reticulocyte count for anaemia to tell whether the marrow is responding.',
+    fields: [num('ret', 'Reticulocytes', { unit: '%', min: 0, max: 50 }), num('hct', 'Haematocrit', { unit: '%', min: 5, max: 70 })],
+    compute: function (v) { var cr = v.ret * v.hct / 45, mf = v.hct >= 40 ? 1 : v.hct >= 30 ? 1.5 : v.hct >= 20 ? 2 : 2.5, rpi = cr / mf, b = bandOf(this.bands, rpi);
+      return { v: f(rpi, 2), u: 'RPI', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Corrected reticulocyte count ' + f(cr, 2) + '%; maturation factor ' + mf + '.'] }; },
+    bands: [[0, 2, 'Below 2', 'Hypoproliferative: marrow not keeping up (iron, B12, folate deficiency, CKD, marrow disease)', 'warn'], [2, I, '2 or more', 'Adequate response: think of blood loss or haemolysis', 'info']],
+    formula: 'Corrected retic % = retic % × Hct ÷ 45. RPI = corrected ÷ maturation factor (Hct ≥40: 1; 30–39: 1.5; 20–29: 2; <20: 2.5).', source: 'Hillman RS, Finch CA. Red Cell Manual. Standard haematology texts.',
+    examples: [{ in: { ret: 3, hct: 27 }, out: '0.90', note: 'Hand calculation: 3 × 27/45 = 1.8; ÷ 2 = 0.90' }] });
+
+  C.push({ id: 'ganzoni', name: 'Iron deficit (Ganzoni)', short: 'Ganzoni', cat: 'blood', chapters: ['ida', 'ckd', 'hf'],
+    about: 'Total iron needed to correct iron-deficiency anaemia, to plan IV iron.',
+    fields: [WT, num('hb', 'Current haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }), num('tgt', 'Target haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 8, max: 16, hint: 'Usually 15 g/dL in the formula; 13 is often used in practice.' }),
+      num('st', 'Iron stores to replace', { unit: 'mg', min: 0, max: 1000, hint: '500 mg for adults over 35 kg.' })],
+    compute: function (v) { var d = v.wt * (v.tgt - v.hb) * 2.4 + v.st; return { v: Math.round(d), u: 'mg iron', lvl: 'info', h: 'Total iron deficit', t: 'Give in the doses and maximum single doses allowed by the IV iron product label.', x: [] }; },
+    bands: [[-I, I, 'Any', 'Round to the product\'s vial sizes; recheck Hb and ferritin 4–8 weeks after the last dose', 'info']],
+    formula: 'Iron deficit (mg) = weight (kg) × (target Hb − actual Hb) (g/dL) × 2.4 + iron stores (mg).', source: 'Ganzoni AM. Intravenous iron-dextran: therapeutic and experimental possibilities. Schweiz Med Wochenschr 1970;100:301–3.',
+    examples: [{ in: { wt: 60, hb: 8, tgt: 15, st: 500 }, out: 1508, note: 'Ganzoni formula: 60 × 7 × 2.4 + 500 = 1508' }] });
+
+  /* ----- Lungs ----- */
+  C.push({ id: 'psi', name: 'Pneumonia Severity Index (PSI / PORT)', short: 'PSI', cat: 'lung', chapters: ['cap'],
+    about: 'Mortality risk class in community-acquired pneumonia. More detailed than CURB-65; ATS/IDSA prefer it.',
+    fields: [AGE, SEX, head('History'), yn('nh', 'Nursing home resident', 10), yn('ca', 'Cancer (active)', 30), yn('liv', 'Liver disease', 20), yn('chf', 'Heart failure', 10), yn('cvd', 'Cerebrovascular disease', 10), yn('ren', 'Kidney disease', 10),
+      head('Examination'), yn('ams', 'Altered mental status', 20), yn('rr', 'Respiratory rate 30 or more', 20), yn('sbp', 'Systolic BP below 90', 20), yn('tmp', 'Temperature below 35°C or 40°C or more', 15), yn('pul', 'Pulse 125 or more', 10),
+      head('Tests (leave off if not done)'), yn('ph', 'Arterial pH below 7.35', 30), yn('bun', 'BUN 30 mg/dL or more (urea 10.7 mmol/L or more)', 20), yn('na', 'Sodium below 130', 20), yn('glu', 'Glucose 250 mg/dL (14 mmol/L) or more', 10),
+      yn('hct', 'Haematocrit below 30%', 10), yn('po2', 'PaO₂ below 60 mmHg or SpO₂ below 90%', 10), yn('eff', 'Pleural effusion', 10)],
+    compute: function (v) {
+      var extra = sum(v, ['nh', 'ca', 'liv', 'chf', 'cvd', 'ren', 'ams', 'rr', 'sbp', 'tmp', 'pul', 'ph', 'bun', 'na', 'glu', 'hct', 'po2', 'eff']);
+      var cls1 = v.age < 50 && sum(v, ['nh', 'ca', 'liv', 'chf', 'cvd', 'ren', 'ams', 'rr', 'sbp', 'tmp', 'pul']) === 0;
+      var s = v.age - (v.sex === 'f' ? 10 : 0) + extra, c = cls1 ? 1 : s <= 70 ? 2 : s <= 90 ? 3 : s <= 130 ? 4 : 5;
+      var m = ['0.1%', '0.6%', '0.9%', '9.3%', '27%'][c - 1];
+      return { v: 'Class ' + ['I', 'II', 'III', 'IV', 'V'][c - 1], u: cls1 ? '' : s + ' points', lvl: c <= 2 ? 'ok' : c === 3 ? 'warn' : 'bad', h: '30-day mortality about ' + m,
+        t: c <= 2 ? 'Outpatient treatment usually suitable.' : c === 3 ? 'Outpatient or brief admission, depending on the whole picture.' : 'Admit.', x: ['Low oxygen, inability to take oral medicine or poor support overrides a low class.'] }; },
+    bands: [['Class I', 'Class I (age under 50, no risk factors)', 'Mortality 0.1%: outpatient', 'ok'], ['Class II', 'Class II (70 or less)', '0.6%: outpatient', 'ok'], ['Class III', 'Class III (71–90)', '0.9%: outpatient or short stay', 'warn'],
+      ['Class IV', 'Class IV (91–130)', '9.3%: admit', 'bad'], ['Class V', 'Class V (over 130)', '27%: admit, consider ICU', 'bad']],
+    formula: 'Points = age (women −10) + comorbidity, examination and test points. Class I if under 50 with none of the history or examination items.', source: 'Fine MJ et al. A prediction rule to identify low-risk patients with community-acquired pneumonia. N Engl J Med 1997;336:243–50. ATS/IDSA 2019.',
+    examples: [{ in: { age: 72, sex: 'm', chf: 1, bun: 1 }, out: 'Class IV', note: 'Fine 1997: 72 + 10 + 20 = 102 → class IV' }, { in: { age: 35, sex: 'f' }, out: 'Class I', note: 'Under 50, no risk factors' }] });
+
+  C.push({ id: 'bode', name: 'BODE index (COPD prognosis)', short: 'BODE', cat: 'lung', chapters: ['copd'],
+    about: 'BMI, airflow Obstruction, Dyspnoea and Exercise capacity combined to predict survival in COPD.',
+    fields: [num('fev', 'FEV₁ (% predicted, after bronchodilator)', { unit: '%', min: 5, max: 150 }), num('mwd', '6-minute walk distance', { unit: 'm', min: 0, max: 1000 }),
+      sel('mm', 'mMRC breathlessness grade', [['0–1', 0], ['2', 1], ['3', 2], ['4', 3]]), num('bmi', 'BMI', { unit: 'kg/m²', min: 10, max: 60 })],
+    compute: function (v) { var s = (v.fev >= 65 ? 0 : v.fev >= 50 ? 1 : v.fev >= 36 ? 2 : 3) + (v.mwd >= 350 ? 0 : v.mwd >= 250 ? 1 : v.mwd >= 150 ? 2 : 3) + v.mm + (v.bmi > 21 ? 0 : 1), b = bandOf(this.bands, s);
+      return { v: s, u: '/ 10', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 3, '0–2', 'Quartile 1: 4-year survival about 80%', 'ok'], [3, 5, '3–4', 'Quartile 2: about 67%', 'warn'], [5, 7, '5–6', 'Quartile 3: about 57%', 'bad'], [7, I, '7–10', 'Quartile 4: about 18%; discuss advanced care', 'bad']],
+    formula: 'FEV₁ ≥65 0, 50–64 1, 36–49 2, ≤35 3; 6MWD ≥350 0, 250–349 1, 150–249 2, ≤149 3; mMRC 0–1 0, 2 1, 3 2, 4 3; BMI >21 0, ≤21 1.', source: 'Celli BR et al. The body-mass index, airflow obstruction, dyspnea, and exercise capacity index in COPD. N Engl J Med 2004;350:1005–12.',
+    examples: [{ in: { fev: 45, mwd: 300, mm: 1, bmi: 20 }, out: 5, note: 'Celli 2004: 2 + 1 + 1 + 1 = 5' }] });
+
+  scored({ id: 'decaf', name: 'DECAF (COPD exacerbation mortality)', short: 'DECAF', cat: 'lung', chapters: ['copd'], max: 6, ids: ['d1', 'd2', 'd3', 'd4', 'd5'],
+    about: 'In-hospital mortality risk for a patient admitted with a COPD exacerbation.',
+    fields: [sel('d1', 'Dyspnoea when stable (extended MRC)', [['eMRCD 1–4', 0], ['5a: too breathless to leave the house, independent with washing and dressing', 1], ['5b: too breathless to leave the house, needs help washing or dressing', 2]]),
+      yn('d2', 'Eosinopenia (below 0.05 × 10⁹/L)'), yn('d3', 'Consolidation on chest X-ray'), yn('d4', 'Acidaemia (pH below 7.30)'), yn('d5', 'Atrial fibrillation')],
+    bands: [[0, 2, '0–1', 'Low risk: in-hospital mortality about 1.4%; consider early supported discharge', 'ok'], [2, 3, '2', 'Intermediate: about 5.4%', 'warn'], [3, I, '3–6', 'High: about 34%; senior review and escalation plan', 'bad']],
+    formula: 'Dyspnoea 0–2 + one point each for Eosinopenia, Consolidation, Acidaemia, AF.', source: 'Steer J et al. The DECAF Score: predicting hospital mortality in exacerbations of COPD. Thorax 2012;67:970–6.',
+    examples: [{ in: { d1: 1, d2: 1 }, out: 2, note: 'Steer 2012: intermediate' }] });
+
+  C.push({ id: 'light', name: "Light's criteria (pleural fluid)", short: "Light's", cat: 'lung', chapters: ['cap', 'tb', 'hf'],
+    about: 'Separates an exudate from a transudate.',
+    fields: [num('pp', 'Pleural fluid protein', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 0, max: 15 }), num('sp', 'Serum protein', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 1, max: 15 }),
+      num('pl', 'Pleural fluid LDH', { unit: 'U/L', min: 0, max: 20000 }), num('sl', 'Serum LDH', { unit: 'U/L', min: 1, max: 20000 }), num('ul', 'Upper limit of normal serum LDH', { unit: 'U/L', min: 50, max: 1000 })],
+    compute: function (v) { var a = v.pp / v.sp, b = v.pl / v.sl, c = v.pl > (2 / 3) * v.ul, n = (a > 0.5) + (b > 0.6) + c, ex = n > 0;
+      return { v: ex ? 'Exudate' : 'Transudate', u: '', lvl: ex ? 'warn' : 'ok', h: n + ' of 3 criteria met', t: ex ? 'Look for infection (parapneumonic, TB is common), cancer or inflammation; send ADA, cytology and culture.' : 'Usually heart failure, cirrhosis or nephrotic syndrome.',
+        x: ['Protein ratio ' + f(a, 2) + ' · LDH ratio ' + f(b, 2) + ' · pleural LDH ' + (c ? 'above' : 'not above') + ' two-thirds of the upper limit.', 'On diuretics, Light\'s can misclassify heart failure fluid as exudate; check the serum–pleural albumin gradient (above 1.2 g/dL = transudate).'] }; },
+    bands: [['Exudate', 'Any criterion met', 'Exudate', 'warn'], ['Transudate', 'None met', 'Transudate', 'ok']],
+    formula: 'Exudate if pleural/serum protein > 0.5, or pleural/serum LDH > 0.6, or pleural LDH > 2/3 of the serum upper limit.', source: "Light RW et al. Pleural effusions: the diagnostic separation of transudates and exudates. Ann Intern Med 1972;77:507–13.",
+    examples: [{ in: { pp: 4, sp: 7, pl: 300, sl: 250, ul: 250 }, out: 'Exudate', note: 'Light 1972: protein ratio 0.57' }] });
+
+  C.push({ id: 'aagrad', name: 'A–a gradient and P/F ratio', short: 'A–a', cat: 'lung', chapters: ['copd', 'asthma', 'cap', 'vte'],
+    about: 'Alveolar–arterial oxygen gradient and PaO₂/FiO₂ ratio from an arterial blood gas.',
+    fields: [AGE, num('fio2', 'FiO₂', { unit: '%', min: 21, max: 100, hint: 'Room air = 21%.' }), num('pao2', 'PaO₂', { unit: 'mmHg', alt: [['kPa', 7.50062]], min: 10, max: 700 }), num('paco2', 'PaCO₂', { unit: 'mmHg', alt: [['kPa', 7.50062]], min: 5, max: 200 })],
+    compute: function (v) { var fi = v.fio2 / 100, pA = fi * (760 - 47) - v.paco2 / 0.8, g = pA - v.pao2, exp = v.age / 4 + 4, pf = v.pao2 / fi, b = bandOf(this.bands, g - exp);
+      return { v: Math.round(g), u: 'mmHg', lvl: b[4], h: b[3].split(':')[0], t: b[3] + ' Expected for age: about ' + Math.round(exp) + ' mmHg.', x: ['P/F ratio ' + Math.round(pf) + (pf <= 100 ? ': severe (ARDS range if bilateral infiltrates).' : pf <= 200 ? ': moderate.' : pf <= 300 ? ': mild.' : ': normal (above 300).')] }; },
+    bands: [[-I, 0.5, 'At or below expected', 'Normal gradient: low oxygen from hypoventilation or low inspired oxygen', 'ok'], [0.5, I, 'Above expected', 'Raised gradient: V/Q mismatch, shunt or diffusion problem (pneumonia, PE, ILD)', 'warn']],
+    formula: 'PAO₂ = FiO₂ × (760 − 47) − PaCO₂ ÷ 0.8 (sea level). A–a = PAO₂ − PaO₂. Expected ≈ age/4 + 4. P/F = PaO₂ ÷ FiO₂.', source: 'Alveolar gas equation (standard physiology). ARDS Definition Task Force. Berlin definition. JAMA 2012;307:2526–33.',
+    examples: [{ in: { age: 40, fio2: 21, pao2: 60, paco2: 40 }, out: 40, note: 'Hand calculation: 0.21 × 713 − 50 = 99.7; 99.7 − 60 = 40' }] });
+
+  /* ----- Fluids and electrolytes ----- */
+  C.push({ id: 'agap', name: 'Anion gap and acid–base check', short: 'Anion gap', cat: 'fluids', chapters: ['ckd', 't2dm', 'diarrhoea'],
+    about: 'Anion gap corrected for albumin, delta ratio and the expected PaCO₂ (Winter) for a metabolic acidosis.',
+    fields: [NA, num('cl', 'Chloride', { unit: 'mmol/L', min: 50, max: 150 }), num('hco3', 'Bicarbonate', { unit: 'mmol/L', min: 1, max: 60 }), num('alb', 'Albumin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 0.5, max: 7, opt: true }),
+      num('pco2', 'PaCO₂', { unit: 'mmHg', alt: [['kPa', 7.50062]], min: 5, max: 200, opt: true })],
+    compute: function (v) { var ag = v.na - (v.cl + v.hco3), x = [], ca = v.alb ? ag + 2.5 * (4 - v.alb) : ag;
+      if (v.alb) x.push('Albumin-corrected anion gap ' + f(ca, 1) + '.');
+      if (ca > 12 && v.hco3 < 24) { var dr = (ca - 12) / (24 - v.hco3); x.push('Delta ratio ' + f(dr, 2) + (dr < 0.4 ? ': normal-gap acidosis dominates.' : dr < 1 ? ': mixed high- and normal-gap acidosis.' : dr <= 2 ? ': pure high anion gap acidosis.' : ': high-gap acidosis plus metabolic alkalosis.')); }
+      if (v.hco3 < 22) { var w = 1.5 * v.hco3 + 8; x.push('Expected PaCO₂ (Winter) ' + f(w - 2, 0) + '–' + f(w + 2, 0) + ' mmHg' + (v.pco2 ? (v.pco2 > w + 2 ? ': measured higher, so a respiratory acidosis too.' : v.pco2 < w - 2 ? ': measured lower, so a respiratory alkalosis too.' : ': measured fits, compensation appropriate.') : '.')); }
+      var b = bandOf(this.bands, ca); return { v: f(ca, 1), u: 'mmol/L', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: x }; },
+    bands: [[-I, 3, 'Below 3', 'Low: check for lab error, low albumin, myeloma, lithium', 'warn'], [3, 12.0001, '3–12', 'Normal (with this formula, no potassium)', 'ok'], [12.0001, I, 'Above 12', 'High anion gap: ketoacidosis, lactate, kidney failure, toxins (methanol, ethylene glycol, salicylate)', 'bad']],
+    formula: 'AG = Na − (Cl + HCO₃). Corrected AG = AG + 2.5 × (4 − albumin g/dL). Delta ratio = (AG − 12) ÷ (24 − HCO₃). Winter: expected PaCO₂ = 1.5 × HCO₃ + 8 ± 2.', source: 'Kraut JA, Madias NE. Serum anion gap: its uses and limitations. Clin J Am Soc Nephrol 2007;2:162–74. Albert MS, Dell RB, Winters RW. Ann Intern Med 1967;66:312–22.',
+    examples: [{ in: { na: 140, cl: 100, hco3: 12, alb: 2, pco2: 26 }, out: '33.0', note: 'Hand calculation: AG 28 + 2.5 × 2 = 33; Winter 26 ± 2' }] });
+
+  C.push({ id: 'osm', name: 'Serum osmolality and osmolal gap', short: 'Osmolality', cat: 'fluids', chapters: ['t2dm'],
+    about: 'Calculated osmolality, and the gap if a measured value is available (toxic alcohols).',
+    fields: [NA, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 3000 }), num('bun', 'BUN', { unit: 'mg/dL', alt: [['urea mmol/L', 2.8], ['urea mg/dL', 1 / 2.14]], min: 1, max: 300 }),
+      num('etoh', 'Ethanol', { unit: 'mg/dL', min: 0, max: 1000, opt: true }), num('mo', 'Measured osmolality', { unit: 'mOsm/kg', min: 200, max: 500, opt: true })],
+    compute: function (v) { var c = 2 * v.na + v.glu / 18 + v.bun / 2.8 + (v.etoh ? v.etoh / 3.7 : 0), x = [];
+      if (v.mo) { var g = v.mo - c; x.push('Osmolal gap ' + f(g, 0) + (g > 10 ? ': raised; think of methanol, ethylene glycol, ethanol, mannitol.' : ': normal (10 or less).')); }
+      var b = bandOf(this.bands, c); return { v: Math.round(c), u: 'mOsm/kg', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: x }; },
+    bands: [[0, 275, 'Below 275', 'Low (hypotonic)', 'warn'], [275, 296, '275–295', 'Normal', 'ok'], [296, 320, '296–319', 'High', 'warn'], [320, I, '320 or more', 'Very high: hyperosmolar state in diabetes if glucose is high', 'bad']],
+    formula: 'Calculated = 2 × Na + glucose/18 + BUN/2.8 (+ ethanol/3.7), all in mg/dL. Gap = measured − calculated.', source: 'Standard formula (Dorwart & Chalmers 1975; ethanol term per Purssell 2001). ADA hyperglycaemic crises consensus 2024 (HHS above 300–320).',
+    examples: [{ in: { na: 140, glu: 180, bun: 14 }, out: 295, note: 'Hand calculation: 280 + 10 + 5 = 295' }] });
+
+  C.push({ id: 'nacorr', name: 'Sodium corrected for glucose', short: 'Corr. Na', cat: 'fluids', chapters: ['t2dm'],
+    about: 'True sodium in hyperglycaemia (glucose pulls water into the blood and lowers the measured sodium).',
+    fields: [NA, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 3000 })],
+    compute: function (v) { var d = Math.max(v.glu - 100, 0), k = v.na + 0.016 * d, h = v.na + 0.024 * d, b = bandOf(this.bands, h);
+      return { v: f(h, 1), u: 'mmol/L (Hillier)', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Katz factor (1.6 per 100 mg/dL): ' + f(k, 1) + ' mmol/L.'] }; },
+    bands: [[0, 135, 'Below 135', 'True hyponatraemia', 'warn'], [135, 145.0001, '135–145', 'Normal', 'ok'], [145.0001, I, 'Above 145', 'Hypernatraemia: free water deficit', 'bad']],
+    formula: 'Hillier: Na + 2.4 × (glucose − 100)/100. Katz: Na + 1.6 × (glucose − 100)/100 (mg/dL).', source: 'Hillier TA et al. Hyponatremia: evaluating the correction factor for hyperglycemia. Am J Med 1999;106:399–403. Katz MA. N Engl J Med 1973;289:843–4.',
+    examples: [{ in: { na: 130, glu: 600 }, out: '142.0', note: 'Hillier: 130 + 2.4 × 5 = 142' }] });
+
+  function tbw(v) { return v.wt * (v.sex === 'm' ? (v.age >= 65 ? 0.5 : 0.6) : (v.age >= 65 ? 0.45 : 0.5)); }
+  C.push({ id: 'fwd', name: 'Free water deficit (hypernatraemia)', short: 'Water deficit', cat: 'fluids', chapters: ['diarrhoea'],
+    about: 'Water needed to bring a high sodium back to 140.',
+    fields: [AGE, SEX, WT, NA],
+    compute: function (v) { var t = tbw(v), d = t * (v.na / 140 - 1);
+      return { v: f(Math.max(d, 0), 1), u: 'litres', lvl: v.na > 145 ? 'warn' : 'ok', h: 'Total body water ' + f(t, 1) + ' L', t: v.na > 145 ? 'Replace over about 48 hours and add ongoing losses; aim to lower sodium by no more than 10–12 mmol/L in 24 hours in chronic cases.' : 'Sodium is not high.', x: [] }; },
+    bands: [[-I, I, 'Any deficit', 'Replace slowly; recheck sodium every 4–6 hours', 'info']],
+    formula: 'TBW = weight × 0.6 (men), 0.5 (women, older men), 0.45 (older women). Deficit = TBW × (Na/140 − 1).', source: 'Adrogué HJ, Madias NE. Hypernatremia. N Engl J Med 2000;342:1493–9.',
+    examples: [{ in: { age: 40, sex: 'm', wt: 70, na: 160 }, out: '6.0', note: 'Adrogué 2000: 42 × (160/140 − 1) = 6.0 L' }] });
+
+  C.push({ id: 'nainf', noPts: true, name: 'Sodium change per litre of fluid', short: 'Na per litre', cat: 'fluids', chapters: [],
+    about: 'Expected change in serum sodium from 1 litre of a chosen fluid, to avoid correcting too fast.',
+    fields: [AGE, SEX, WT, NA, sel('fl', 'Fluid', [['0.9% saline (154)', 154], ['3% saline (513)', 513], ['Ringer lactate (130)', 130], ['0.45% saline (77)', 77], ['5% dextrose (0)', 0]]),
+      num('k', 'Potassium added to the fluid', { unit: 'mmol/L', min: 0, max: 80, opt: true })],
+    compute: function (v) { var t = tbw(v), c = (v.fl + (+v.k || 0) - v.na) / (t + 1), b = bandOf(this.bands, Math.abs(c));
+      return { v: (c >= 0 ? '+' : '') + f(c, 1), bv: Math.abs(c), u: 'mmol/L per litre', lvl: b[4], h: 'Total body water ' + f(t, 1) + ' L', t: b[3], x: ['Limit correction of chronic hyponatraemia to 8–10 mmol/L in 24 hours (8 if high risk of osmotic demyelination). Recheck sodium often; the formula ignores urine losses.'] }; },
+    bands: [[0, 3, 'Under 3 per litre', 'Small change per litre', 'ok'], [3, 6, '3–6 per litre', 'Moderate change: monitor closely', 'warn'], [6, I, '6 or more per litre', 'Large change: risk of overcorrection', 'bad']],
+    formula: 'Change in Na = (infusate Na + infusate K − serum Na) ÷ (TBW + 1).', source: 'Adrogué HJ, Madias NE. Hyponatremia. N Engl J Med 2000;342:1581–9.',
+    examples: [{ in: { age: 60, sex: 'f', wt: 60, na: 115, fl: 513 }, out: '+12.8', note: 'Adrogué 2000: (513 − 115) ÷ (30 + 1) = 12.8' }] });
+
+  C.push({ id: 'fena', name: 'FENa and FEUrea (acute kidney injury)', short: 'FENa', cat: 'fluids', chapters: ['ckd'],
+    about: 'Fractional excretion of sodium (and urea if on diuretics) to separate pre-renal AKI from acute tubular injury.',
+    fields: [num('pna', 'Serum sodium', { unit: 'mmol/L', min: 100, max: 180 }), num('una', 'Urine sodium', { unit: 'mmol/L', min: 0, max: 300 }), num('pcr', 'Serum creatinine', { unit: 'mg/dL', alt: [['µmol/L', 1 / 88.4]], min: 0.1, max: 25 }),
+      num('ucr', 'Urine creatinine', { unit: 'mg/dL', alt: [['µmol/L', 1 / 88.4], ['mmol/L', 11.312]], min: 1, max: 1000 }), num('pur', 'Serum urea or BUN (optional)', { unit: 'mg/dL', min: 1, max: 500, opt: true }), num('uur', 'Urine urea or UUN (same unit)', { unit: 'mg/dL', min: 1, max: 5000, opt: true })],
+    compute: function (v) { var fe = v.una * v.pcr / (v.pna * v.ucr) * 100, x = [];
+      if (v.pur && v.uur) { var fu = v.uur * v.pcr / (v.pur * v.ucr) * 100; x.push('FEUrea ' + f(fu, 1) + '%' + (fu < 35 ? ': pre-renal (useful on diuretics).' : fu > 50 ? ': suggests tubular injury.' : ': indeterminate.')); }
+      var b = bandOf(this.bands, fe); return { v: f(fe, 2) + '%', u: 'FENa', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: x.concat(['Diuretics, CKD and contrast make FENa less reliable.']) }; },
+    bands: [[0, 1, 'Below 1%', 'Pre-renal: volume depletion, heart failure, cirrhosis (also contrast and early obstruction)', 'warn'], [1, 2.0001, '1–2%', 'Indeterminate', 'warn'], [2.0001, I, 'Above 2%', 'Intrinsic (acute tubular injury) or diuretics', 'bad']],
+    formula: 'FENa = (urine Na × serum Cr) ÷ (serum Na × urine Cr) × 100. FEUrea = (urine urea × serum Cr) ÷ (serum urea × urine Cr) × 100.', source: 'Espinel CH. JAMA 1976;236:579–81. Carvounis CP et al. Kidney Int 2002;62:2223–9 (FEUrea).',
+    examples: [{ in: { pna: 140, una: 10, pcr: 2, ucr: 100 }, out: '0.14%', note: 'Hand calculation: 10 × 2 ÷ (140 × 100) × 100 = 0.14%' }] });
+
+  /* ----- Gut and liver ----- */
+  C.push({ id: 'gbs', name: 'Glasgow-Blatchford score (upper GI bleed)', short: 'Blatchford', cat: 'gut', chapters: ['dyspepsia', 'cld', 'gerd'],
+    about: 'Who with an upper GI bleed can be managed as an outpatient, and who needs admission and endoscopy.',
+    fields: [SEX, num('bun', 'Urea', { unit: 'mmol/L', alt: [['urea mg/dL', 1 / 6.006], ['BUN mg/dL', 0.357]], min: 0.5, max: 100 }), num('hb', 'Haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }),
+      num('sbp', 'Systolic BP', { unit: 'mmHg', min: 40, max: 250 }), yn('hr', 'Pulse 100 or more'), yn('mel', 'Melaena'), yn('syn', 'Syncope', 2), yn('liv', 'Liver disease', 2), yn('hf', 'Heart failure', 2)],
+    compute: function (v) { var u = v.bun, s = (u >= 25 ? 6 : u >= 10 ? 4 : u >= 8 ? 3 : u >= 6.5 ? 2 : 0) +
+      (v.sex === 'm' ? (v.hb < 10 ? 6 : v.hb < 12 ? 3 : v.hb < 13 ? 1 : 0) : (v.hb < 10 ? 6 : v.hb < 12 ? 1 : 0)) + (v.sbp < 90 ? 3 : v.sbp < 100 ? 2 : v.sbp < 110 ? 1 : 0) + sum(v, ['hr', 'mel', 'syn', 'liv', 'hf']), b = bandOf(this.bands, s);
+      return { v: s, u: '/ 23', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 2, '0–1', 'Very low risk: outpatient management and endoscopy can be considered (ESGE/NICE)', 'ok'], [2, 8, '2–7', 'Needs admission and endoscopy', 'warn'], [8, I, '8 or more', 'High risk of needing intervention: urgent endoscopy', 'bad']],
+    formula: 'Urea 2–6, Hb 1–6 (sex-specific), SBP 1–3, pulse ≥100 1, melaena 1, syncope 2, liver disease 2, heart failure 2.', source: 'Blatchford O, Murray WR, Blatchford M. A risk score to predict need for treatment for upper-GI haemorrhage. Lancet 2000;356:1318–21. ESGE 2021.',
+    examples: [{ in: { sex: 'm', bun: 9, hb: 11, sbp: 105, hr: 1, mel: 1 }, out: 9, note: 'Blatchford 2000: 3 + 3 + 1 + 1 + 1 = 9' }] });
+
+  scored({ id: 'rockall', name: 'Rockall score (pre-endoscopy)', short: 'Rockall', cat: 'gut', chapters: ['dyspepsia', 'cld'], max: 7, ids: ['ra', 'rs', 'rc'],
+    about: 'Mortality risk after an upper GI bleed, before endoscopy findings are known.',
+    fields: [sel('ra', 'Age', [['Under 60', 0], ['60–79', 1], ['80 or older', 2]]), sel('rs', 'Shock', [['None (pulse under 100, SBP 100 or more)', 0], ['Pulse 100 or more, SBP 100 or more', 1], ['SBP below 100', 2]]),
+      sel('rc', 'Comorbidity', [['None major', 0], ['Heart failure, ischaemic heart disease or other major illness', 2], ['Kidney failure, liver failure or spread cancer', 3]])],
+    bands: [[0, 1, '0', 'Low risk (mortality about 0.2%)', 'ok'], [1, 3, '1–2', 'Mortality about 2.4–5.6%', 'warn'], [3, I, '3 or more', 'Mortality 11% or more; complete the score after endoscopy', 'bad']],
+    formula: 'Age 0–2 + shock 0–2 + comorbidity 0–3 (pre-endoscopy, 0–7).', source: 'Rockall TA et al. Risk assessment after acute upper gastrointestinal haemorrhage. Gut 1996;38:316–21.',
+    examples: [{ in: { ra: 1, rs: 1, rc: 2 }, out: 4, note: 'Rockall 1996: 4' }] });
+
+  C.push({ id: 'maddrey', name: 'Maddrey discriminant function (alcoholic hepatitis)', short: 'Maddrey', cat: 'liver', chapters: ['cld'],
+    about: 'Severity of alcohol-associated hepatitis, to decide on prednisolone.',
+    fields: [num('pt', 'Prothrombin time (patient)', { unit: 'seconds', min: 5, max: 200 }), num('ct', 'Control prothrombin time', { unit: 'seconds', min: 5, max: 30 }), BILI],
+    compute: function (v) { var d = 4.6 * (v.pt - v.ct) + v.bili, b = bandOf(this.bands, d); return { v: f(d, 1), u: '', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Also calculate MELD; MELD above 20 also marks severe disease.'] }; },
+    bands: [[-I, 32, 'Below 32', 'Not severe: supportive care and alcohol cessation', 'warn'], [32, I, '32 or more', 'Severe: high short-term mortality; admit, consider prednisolone if no infection or GI bleed', 'bad']],
+    formula: 'DF = 4.6 × (patient PT − control PT) + bilirubin (mg/dL).', source: 'Maddrey WC et al. Corticosteroid therapy of alcoholic hepatitis. Gastroenterology 1978;75:193–9. AASLD 2019 alcohol-associated liver disease guidance.',
+    examples: [{ in: { pt: 20, ct: 12, bili: 8 }, out: '44.8', note: 'Maddrey: 4.6 × 8 + 8 = 44.8' }] });
+
+  C.push({ id: 'nfs', name: 'NAFLD fibrosis score', short: 'NFS', cat: 'liver', chapters: ['masld', 'obesity', 't2dm'],
+    about: 'Second simple score for advanced fibrosis in fatty liver disease, alongside FIB-4.',
+    fields: [AGE, num('bmi', 'BMI', { unit: 'kg/m²', min: 12, max: 80 }), yn('dm', 'Diabetes or impaired fasting glucose'), AST, ALT, PLT, ALB],
+    compute: function (v) { var s = -1.675 + 0.037 * v.age + 0.094 * v.bmi + 1.13 * (v.dm ? 1 : 0) + 0.99 * v.ast / v.alt - 0.013 * v.plt - 0.66 * v.alb, b = bandOf(this.bands, s);
+      return { v: f(s, 3), u: '', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[-I, -1.455, 'Below −1.455', 'Low risk of advanced fibrosis', 'ok'], [-1.455, 0.676, '−1.455 to 0.676', 'Indeterminate: elastography', 'warn'], [0.676, I, 'Above 0.676', 'High risk of advanced fibrosis: refer', 'bad']],
+    formula: 'NFS = −1.675 + 0.037 × age + 0.094 × BMI + 1.13 × (IFG/diabetes) + 0.99 × AST/ALT − 0.013 × platelets − 0.66 × albumin (g/dL).', source: 'Angulo P et al. The NAFLD fibrosis score. Hepatology 2007;45:846–54.',
+    examples: [{ in: { age: 50, bmi: 32, dm: 1, ast: 40, alt: 50, plt: 200, alb: 4 }, out: '-0.135', note: 'Angulo 2007 formula, hand calculation: −0.135 (indeterminate)' }] });
+
+  scored({ id: 'bisap', name: 'BISAP (acute pancreatitis)', short: 'BISAP', cat: 'gut', chapters: [], max: 5, ids: ['b1', 'b2', 'b3', 'b4', 'b5'],
+    about: 'Early in-hospital mortality risk in acute pancreatitis, within 24 hours of arrival.',
+    fields: [yn('b1', 'BUN above 25 mg/dL (urea above 8.9 mmol/L)'), yn('b2', 'Impaired mental status'), yn('b3', 'SIRS: 2 or more criteria'), yn('b4', 'Age over 60'), yn('b5', 'Pleural effusion on imaging')],
+    bands: [[0, 3, '0–2', 'Mortality under 2%', 'warn'], [3, I, '3–5', 'Mortality 5–20%: higher risk of severe pancreatitis; high-dependency care', 'bad']],
+    note: 'All acute pancreatitis is managed in hospital.', formula: 'One point each, 0–5.', source: 'Wu BU et al. The early prediction of mortality in acute pancreatitis: a large population-based study. Gut 2008;57:1698–703.',
+    examples: [{ in: { b1: 1, b4: 1, b5: 1 }, out: 3, note: 'Wu 2008: high risk' }] });
+
+  C.push({ id: 'ranson', name: 'Ranson criteria (acute pancreatitis)', short: 'Ranson', cat: 'gut', chapters: [],
+    about: 'Classic severity criteria: 5 at admission and 6 at 48 hours (non-gallstone version).',
+    fields: [head('At admission'), yn('a1', 'Age over 55'), yn('a2', 'White cells above 16 × 10⁹/L'), yn('a3', 'Glucose above 200 mg/dL (11 mmol/L)'), yn('a4', 'LDH above 350 U/L'), yn('a5', 'AST above 250 U/L'),
+      head('Within 48 hours'), yn('b1', 'Haematocrit fall over 10 points'), yn('b2', 'BUN rise over 5 mg/dL (urea 1.8 mmol/L)'), yn('b3', 'Calcium below 8 mg/dL (2 mmol/L)'), yn('b4', 'PaO₂ below 60 mmHg'), yn('b5', 'Base deficit over 4 mmol/L'), yn('b6', 'Fluid sequestration over 6 litres')],
+    compute: function (v) { var a = sum(v, ['a1', 'a2', 'a3', 'a4', 'a5']), s = a + sum(v, ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']), b = bandOf(this.bands, s);
+      return { v: s, u: '/ 11', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Admission criteria: ' + a + ' of 5.'] }; },
+    bands: [[0, 3, '0–2', 'Mortality about 1%', 'warn'], [3, 5, '3–4', 'Severe: mortality about 15%', 'bad'], [5, 7, '5–6', 'Mortality about 40%', 'bad'], [7, I, '7 or more', 'Mortality close to 100% in the original series', 'bad']],
+    formula: 'One point per criterion; 3 or more = severe.', source: 'Ranson JH et al. Prognostic signs and the role of operative management in acute pancreatitis. Surg Gynecol Obstet 1974;139:69–81.',
+    examples: [{ in: { a1: 1, a3: 1, b3: 1 }, out: 3, note: 'Ranson 1974: severe' }] });
+
+  scored({ id: 'alvarado', name: 'Alvarado score (appendicitis)', short: 'Alvarado', cat: 'gut', chapters: [], max: 10, ids: ['m', 'a', 'n', 't', 'r', 'e', 'l', 's'],
+    about: 'Likelihood of acute appendicitis in right lower quadrant pain.',
+    fields: [yn('m', 'Migration of pain to the right iliac fossa'), yn('a', 'Anorexia'), yn('n', 'Nausea or vomiting'), yn('t', 'Tenderness in the right iliac fossa', 2), yn('r', 'Rebound tenderness'),
+      yn('e', 'Elevated temperature (37.3°C or more)'), yn('l', 'Leucocytosis (above 10 × 10⁹/L)', 2), yn('s', 'Shift to the left (neutrophils above 75%)')],
+    bands: [[0, 5, '1–4', 'Appendicitis unlikely: observe, consider other causes', 'ok'], [5, 7, '5–6', 'Possible: surgical review or imaging', 'warn'], [7, 9, '7–8', 'Probable: surgical referral', 'bad'], [9, I, '9–10', 'Very probable: surgical referral', 'bad']],
+    formula: 'MANTRELS: 2 points for tenderness and leucocytosis, 1 for the rest; 0–10.', source: 'Alvarado A. A practical score for the early diagnosis of acute appendicitis. Ann Emerg Med 1986;15:557–64.',
+    examples: [{ in: { m: 1, n: 1, t: 1, l: 1 }, out: 6, note: 'Alvarado 1986: possible' }] });
+
+  C.push({ id: 'hbi', name: 'Harvey–Bradshaw Index (Crohn\'s activity)', short: 'HBI', cat: 'gut', chapters: ['crohns'],
+    about: 'Simple Crohn\'s disease activity index from the previous day.',
+    fields: [sel('wb', 'General well-being', [['Very well', 0], ['Slightly below par', 1], ['Poor', 2], ['Very poor', 3], ['Terrible', 4]]), sel('ap', 'Abdominal pain', [['None', 0], ['Mild', 1], ['Moderate', 2], ['Severe', 3]]),
+      num('st', 'Liquid or soft stools per day', { unit: '', min: 0, max: 50, step: 1 }), sel('mass', 'Abdominal mass', [['None', 0], ['Dubious', 1], ['Definite', 2], ['Definite and tender', 3]]),
+      head('Complications (1 point each)'), yn('c1', 'Arthralgia'), yn('c2', 'Uveitis'), yn('c3', 'Erythema nodosum'), yn('c4', 'Aphthous ulcers'), yn('c5', 'Pyoderma gangrenosum'), yn('c6', 'Anal fissure'), yn('c7', 'New fistula'), yn('c8', 'Abscess')],
+    compute: function (v) { var s = v.wb + v.ap + v.st + v.mass + sum(v, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']), b = bandOf(this.bands, s); return { v: s, u: 'points', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 5, 'Below 5', 'Remission', 'ok'], [5, 8, '5–7', 'Mild activity', 'warn'], [8, 17, '8–16', 'Moderate activity', 'bad'], [17, I, 'Above 16', 'Severe activity', 'bad']],
+    formula: 'Well-being 0–4 + pain 0–3 + number of liquid stools + mass 0–3 + 1 per complication.', source: 'Harvey RF, Bradshaw JM. A simple index of Crohn\'s-disease activity. Lancet 1980;1:514. Best WR, Inflamm Bowel Dis 2006 (bands).',
+    examples: [{ in: { wb: 1, ap: 1, st: 4, mass: 0, c1: 1 }, out: 7, note: 'Harvey 1980: mild' }] });
+
+  scored({ id: 'pmayo', name: 'Partial Mayo score (UC activity)', short: 'Partial Mayo', cat: 'gut', chapters: ['uc'], max: 9, ids: ['sf', 'rb', 'pg'],
+    about: 'Ulcerative colitis activity without endoscopy.',
+    fields: [sel('sf', 'Stool frequency', [['Normal', 0], ['1–2 more than normal', 1], ['3–4 more than normal', 2], ['5 or more than normal', 3]]),
+      sel('rb', 'Rectal bleeding', [['None', 0], ['Streaks of blood less than half the time', 1], ['Obvious blood most of the time', 2], ['Blood alone passed', 3]]),
+      sel('pg', 'Physician global assessment', [['Normal', 0], ['Mild', 1], ['Moderate', 2], ['Severe', 3]])],
+    bands: [[0, 2, '0–1', 'Remission', 'ok'], [2, 5, '2–4', 'Mild activity', 'warn'], [5, 7, '5–6', 'Moderate activity', 'bad'], [7, I, '7–9', 'Severe activity: check Truelove–Witts for acute severe colitis', 'bad']],
+    formula: 'Stool frequency 0–3 + rectal bleeding 0–3 + physician global 0–3.', source: 'Schroeder KW et al. N Engl J Med 1987;317:1625–9. Lewis JD et al. Inflamm Bowel Dis 2008;14:1660–6 (partial Mayo).',
+    examples: [{ in: { sf: 2, rb: 1, pg: 2 }, out: 5, note: 'Lewis 2008: moderate' }] });
+
+  /* ----- Alcohol, mental health and cognition ----- */
+  var AUD = [
+    ['How often do you have a drink containing alcohol?', [['Never', 0], ['Monthly or less', 1], ['2–4 times a month', 2], ['2–3 times a week', 3], ['4 or more times a week', 4]]],
+    ['How many standard drinks on a typical day when drinking?', [['1 or 2', 0], ['3 or 4', 1], ['5 or 6', 2], ['7 to 9', 3], ['10 or more', 4]]],
+    ['How often 6 or more drinks on one occasion?', [['Never', 0], ['Less than monthly', 1], ['Monthly', 2], ['Weekly', 3], ['Daily or almost daily', 4]]],
+    ['How often in the last year unable to stop drinking once started?', null], ['How often in the last year failed to do what was expected because of drinking?', null],
+    ['How often in the last year needed a drink in the morning to get going?', null], ['How often in the last year felt guilt or remorse after drinking?', null],
+    ['How often in the last year unable to remember the night before because of drinking?', null],
+    ['Have you or someone else been injured because of your drinking?', [['No', 0], ['Yes, but not in the last year', 2], ['Yes, during the last year', 4]]],
+    ['Has anyone been concerned about your drinking or suggested you cut down?', [['No', 0], ['Yes, but not in the last year', 2], ['Yes, during the last year', 4]]]];
+  var AFREQ = [['Never', 0], ['Less than monthly', 1], ['Monthly', 2], ['Weekly', 3], ['Daily or almost daily', 4]];
+  scored({ id: 'audit', name: 'AUDIT (alcohol use)', short: 'AUDIT', cat: 'mind', chapters: ['cld', 'masld', 'depression', 'gout', 'insomnia'], max: 40, ids: AUD.map(function (q, i) { return 'au' + (i + 1); }),
+    about: 'WHO Alcohol Use Disorders Identification Test. Ten questions; a standard drink is about 10 g of alcohol.',
+    fields: AUD.map(function (q, i) { return sel('au' + (i + 1), (i + 1) + '. ' + q[0], q[1] || AFREQ); }),
+    bands: [[0, 8, '0–7', 'Low risk: alcohol education', 'ok'], [8, 16, '8–15', 'Hazardous drinking: simple advice', 'warn'], [16, 20, '16–19', 'Harmful drinking: brief counselling and follow-up', 'bad'], [20, I, '20–40', 'Possible dependence: refer for assessment; plan safe withdrawal', 'bad']],
+    formula: 'Items 1–8 scored 0–4, items 9–10 scored 0, 2 or 4; total 0–40.', source: 'Babor TF et al. AUDIT: Guidelines for use in primary care, 2nd ed. WHO 2001 (public domain).',
+    examples: [{ in: { au1: 3, au2: 2, au3: 2, au4: 1, au5: 1, au6: 0, au7: 1, au8: 0, au9: 0, au10: 2 }, out: 12, note: 'WHO 2001 zones: hazardous' }] });
+
+  scored({ id: 'cage', name: 'CAGE (alcohol)', short: 'CAGE', cat: 'mind', chapters: ['cld', 'masld'], max: 4, ids: ['c', 'a', 'g', 'e'],
+    about: 'Four quick questions about alcohol over the lifetime.',
+    fields: [yn('c', 'Ever felt you should Cut down on your drinking?'), yn('a', 'Have people Annoyed you by criticising your drinking?'), yn('g', 'Ever felt bad or Guilty about your drinking?'), yn('e', 'Ever had a drink first thing in the morning (Eye-opener)?')],
+    bands: [[0, 2, '0–1', 'Screen negative (does not exclude risky drinking; use AUDIT)', 'ok'], [2, I, '2–4', 'Clinically significant: assess with AUDIT', 'bad']],
+    formula: 'One point per yes, 0–4.', source: 'Ewing JA. Detecting alcoholism: the CAGE questionnaire. JAMA 1984;252:1905–7.',
+    examples: [{ in: { c: 1, g: 1 }, out: 2, note: 'Ewing 1984: positive' }] });
+
+  var CIWA = [['n', 'Nausea and vomiting', 'none', 'intermittent nausea with dry heaves', 'constant nausea, frequent vomiting'], ['tr', 'Tremor', 'none', 'moderate, with arms extended', 'severe, even without arms extended'],
+    ['sw', 'Sweating', 'none', 'beads of sweat on forehead', 'drenching sweats'], ['ax', 'Anxiety', 'at ease', 'moderately anxious or guarded', 'acute panic'], ['ag', 'Agitation', 'normal activity', 'moderately fidgety and restless', 'paces or thrashes about'],
+    ['ta', 'Tactile disturbances', 'none', 'moderately severe', 'continuous hallucinations'], ['au', 'Auditory disturbances', 'none', 'moderately severe', 'continuous hallucinations'], ['vi', 'Visual disturbances', 'none', 'moderately severe', 'continuous hallucinations'],
+    ['he', 'Headache, fullness in head', 'none', 'moderately severe', 'extremely severe']];
+  scored({ id: 'ciwa', name: 'CIWA-Ar (alcohol withdrawal)', short: 'CIWA-Ar', cat: 'mind', chapters: ['cld'], max: 67, ids: CIWA.map(function (c) { return c[0]; }).concat(['or']),
+    about: 'Severity of alcohol withdrawal, repeated to guide symptom-triggered benzodiazepines in hospital.',
+    fields: CIWA.map(function (c) { return sel(c[0], c[1], opts07(c[2], c[3], c[4])); }).concat([sel('or', 'Orientation', [['Oriented', 0], ['Cannot do serial additions', 1], ['Disoriented to date by 2 days or less', 2], ['Disoriented to date by more than 2 days', 3], ['Disoriented to place or person', 4]])]),
+    bands: [[0, 10, 'Under 10', 'Minimal withdrawal: monitor', 'ok'], [10, 16, '10–15', 'Moderate withdrawal: medication usually needed', 'warn'], [16, I, '16 or more', 'Severe withdrawal: high risk of seizures and delirium tremens; admit', 'bad']],
+    note: 'Give thiamine before glucose. Seizures or delirium need emergency care.',
+    formula: 'Nine items scored 0–7 and orientation 0–4; total 0–67.', source: 'Sullivan JT et al. Assessment of alcohol withdrawal: the revised CIWA-Ar. Br J Addict 1989;84:1353–7 (not copyrighted).',
+    examples: [{ in: { n: 2, tr: 3, sw: 2, ax: 3, ag: 2, ta: 0, au: 0, vi: 0, he: 2, or: 0 }, out: 14, note: 'Sullivan 1989: moderate' }] });
+
+  scored({ id: 'fourat', name: '4AT (delirium)', short: '4AT', cat: 'mind', chapters: [], max: 12, ids: ['al', 'amt', 'att', 'ac'],
+    about: 'Rapid delirium screen for older or acutely unwell patients. No training needed.',
+    fields: [sel('al', '1. Alertness', [['Normal (fully alert, or mildly sleepy under 10 s after waking)', 0], ['Clearly abnormal', 4]]),
+      sel('amt', '2. AMT4: age, date of birth, place, current year', [['No mistakes', 0], ['1 mistake', 1], ['2 or more mistakes, or untestable', 2]]),
+      sel('att', '3. Attention: months of the year backwards', [['7 or more months correct', 0], ['Starts but under 7, or refuses', 1], ['Untestable (cannot start because unwell, drowsy, inattentive)', 2]]),
+      sel('ac', '4. Acute change or fluctuating course in the last 2 weeks', [['No', 0], ['Yes', 4]])],
+    bands: [[0, 1, '0', 'Delirium or severe cognitive impairment unlikely', 'ok'], [1, 4, '1–3', 'Possible cognitive impairment', 'warn'], [4, I, '4 or more', 'Possible delirium with or without cognitive impairment: find and treat the cause', 'bad']],
+    formula: 'Alertness 0/4 + AMT4 0–2 + attention 0–2 + acute change 0/4; 0–12.', source: 'Bellelli G et al. Age Ageing 2014;43:496–502. Tieges Z et al. Age Ageing 2021;50:733–43. www.the4AT.com (free to use).',
+    examples: [{ in: { al: 0, amt: 1, att: 1, ac: 4 }, out: 6, note: '4AT: possible delirium' }] });
+
+  scored({ id: 'amt', name: 'Abbreviated Mental Test (AMT-10)', short: 'AMT', cat: 'mind', chapters: [], max: 10, ids: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10'],
+    about: 'Ten-question bedside screen for cognitive impairment. Tick each one answered correctly.',
+    fields: [head('Tick each correct answer:'), yn('m1', 'Age'), yn('m2', 'Time (to nearest hour)'), yn('m3', 'Address given for recall at the end (e.g. 42 West Street)'), yn('m4', 'Year'), yn('m5', 'Name of the place (hospital or clinic)'),
+      yn('m6', 'Recognises two people (doctor, nurse)'), yn('m7', 'Date of birth'), yn('m8', 'Year of a major national event (e.g. independence 1947)'), yn('m9', 'Name of the current head of state'), yn('m10', 'Counts backwards from 20 to 1')],
+    bands: [[0, 8, '0–7', 'Suggests cognitive impairment (delirium or dementia): assess further', 'bad'], [8, I, '8–10', 'Normal', 'ok']],
+    formula: 'One point per correct answer; 7 or less is abnormal (some use 6 or less).', source: 'Hodkinson HM. Evaluation of a mental test score for assessment of mental impairment in the elderly. Age Ageing 1972;1:233–8.',
+    examples: [{ in: { m1: 1, m2: 1, m4: 1, m5: 1, m6: 1, m7: 1 }, out: 6, note: 'Hodkinson 1972: abnormal' }] });
+
+  /* ----- Brain and emergency ----- */
+  C.push({ id: 'ich', name: 'ICH score (intracerebral haemorrhage)', short: 'ICH', cat: 'brain', chapters: ['stroke'],
+    about: '30-day mortality after a spontaneous intracerebral haemorrhage. For communication, not for limiting care.',
+    fields: [sel('g', 'GCS', [['13–15', 0], ['5–12', 1], ['3–4', 2]]), yn('vol', 'Haematoma volume 30 mL or more'), yn('ivh', 'Intraventricular extension'), yn('inf', 'Infratentorial origin'), yn('age', 'Age 80 or older')],
+    compute: function (v) { var s = sum(v, ['g', 'vol', 'ivh', 'inf', 'age']), b = bandOf(this.bands, s); return { v: s, u: '/ 6', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Volume ≈ A × B × C ÷ 2 (largest diameters in cm on CT).'] }; },
+    bands: [[0, 1, '0', '30-day mortality 0%', 'warn'], [1, 2, '1', '13%', 'bad'], [2, 3, '2', '26%', 'bad'], [3, 4, '3', '72%', 'bad'], [4, 5, '4', '97%', 'bad'], [5, I, '5–6', '100% in the original series', 'bad']],
+    formula: 'GCS 0–2 + volume ≥30 mL 1 + IVH 1 + infratentorial 1 + age ≥80 1.', source: 'Hemphill JC et al. The ICH score: a simple, reliable grading scale for intracerebral hemorrhage. Stroke 2001;32:891–7.',
+    examples: [{ in: { g: 1, vol: 1, ivh: 1 }, out: 3, note: 'Hemphill 2001: 72%' }] });
+
+  scored({ id: 'rosier', name: 'ROSIER (stroke recognition)', short: 'ROSIER', cat: 'brain', chapters: ['stroke'], max: 5, ids: ['lc', 'sz', 'fa', 'ar', 'lg', 'sp', 'vf'],
+    about: 'Recognises stroke in the emergency room once glucose is checked.',
+    fields: [yn('lc', 'Loss of consciousness or syncope', -1), yn('sz', 'Seizure activity', -1), yn('fa', 'New asymmetric facial weakness'), yn('ar', 'Asymmetric arm weakness'), yn('lg', 'Asymmetric leg weakness'), yn('sp', 'Speech disturbance'), yn('vf', 'Visual field defect')],
+    bands: [[-I, 1, '0 or less', 'Stroke unlikely (not excluded): consider mimics', 'warn'], [1, I, '1 or more', 'Stroke likely: emergency stroke pathway now', 'bad']],
+    note: 'Check blood glucose first; correct below 3.5 mmol/L (63 mg/dL) and reassess.',
+    formula: 'Minus 1 each for loss of consciousness and seizure; plus 1 each for 5 neurological signs; −2 to +5.', source: 'Nor AM et al. The Recognition of Stroke in the Emergency Room (ROSIER) scale. Lancet Neurol 2005;4:727–34.',
+    examples: [{ in: { fa: 1, ar: 1, sp: 1 }, out: 3, note: 'Nor 2005: likely' }] });
+
+  C.push({ id: 'cthead', noPts: true, name: 'Canadian CT head rule', short: 'CT head', cat: 'acute', chapters: [],
+    about: 'For minor head injury (GCS 13–15 with witnessed loss of consciousness, amnesia or disorientation). Not for anticoagulated patients or seizures.',
+    fields: [head('High risk (for neurosurgical intervention)'), yn('h1', 'GCS below 15 at 2 hours after injury'), yn('h2', 'Suspected open or depressed skull fracture'), yn('h3', 'Signs of basal skull fracture (haemotympanum, raccoon eyes, CSF leak, Battle sign)'),
+      yn('h4', 'Vomiting 2 or more times'), yn('h5', 'Age 65 or older'), head('Medium risk (for brain injury on CT)'), yn('m1', 'Amnesia for 30 minutes or more before impact'), yn('m2', 'Dangerous mechanism (pedestrian hit, ejected, fall from 3 feet or 5 stairs)')],
+    compute: function (v) { var h = sum(v, ['h1', 'h2', 'h3', 'h4', 'h5']), m = sum(v, ['m1', 'm2']), k = h ? 'High risk' : m ? 'Medium risk' : 'Low risk';
+      return { v: k, u: '', lvl: h ? 'bad' : m ? 'warn' : 'ok', h: h || m ? 'CT head indicated' : 'CT not required by the rule', t: h ? 'CT head now; refer for neurosurgical opinion if abnormal.' : m ? 'CT head.' : 'Discharge with head injury advice and a responsible adult, if no other concern.', x: ['Anticoagulants, bleeding disorder or GCS below 13: CT regardless.'] }; },
+    bands: [['High risk', 'Any high-risk factor', 'CT head; risk of needing neurosurgery', 'bad'], ['Medium risk', 'Only medium-risk factors', 'CT head; risk of brain injury on CT', 'warn'], ['Low risk', 'None', 'No CT needed by the rule', 'ok']],
+    formula: 'CT if any of 5 high-risk or 2 medium-risk factors.', source: 'Stiell IG et al. The Canadian CT Head Rule for patients with minor head injury. Lancet 2001;357:1391–6. NICE NG232.',
+    examples: [{ in: { m2: 1 }, out: 'Medium risk', note: 'Stiell 2001: CT' }, { in: {}, out: 'Low risk', note: 'No CT' }] });
+
+  C.push({ id: 'cspine', noPts: true, name: 'Canadian C-spine rule', short: 'C-spine', cat: 'acute', chapters: [],
+    about: 'Whether an alert (GCS 15), stable trauma patient needs neck imaging.',
+    fields: [head('Step 1: any high-risk factor?'), yn('h1', 'Age 65 or older'), yn('h2', 'Dangerous mechanism (fall from 3 feet or 5 stairs, axial load, high-speed or rollover crash, bicycle collision)'), yn('h3', 'Numbness or tingling in the arms or legs'),
+      head('Step 2: any low-risk factor that allows safe assessment?'), yn('l1', 'Simple rear-end car collision'), yn('l2', 'Sitting up in the emergency room'), yn('l3', 'Walking at any time since the injury'), yn('l4', 'Delayed onset of neck pain'), yn('l5', 'No midline cervical tenderness'),
+      head('Step 3'), yn('rot', 'Can actively rotate the neck 45° left and right')],
+    compute: function (v) { var hi = sum(v, ['h1', 'h2', 'h3']), lo = sum(v, ['l1', 'l2', 'l3', 'l4', 'l5']), img = hi > 0 || lo === 0 || !v.rot;
+      return { v: img ? 'Image' : 'No imaging', u: '', lvl: img ? 'bad' : 'ok', h: hi ? 'High-risk factor present' : lo === 0 ? 'No low-risk factor to allow range-of-motion testing' : !v.rot ? 'Cannot rotate 45° both ways' : 'Low risk and rotates 45°',
+        t: img ? 'Keep the neck immobilised and image (CT in adults at higher risk).' : 'C-spine cleared clinically; no imaging needed.', x: [] }; },
+    bands: [['Image', 'High-risk factor, no low-risk factor, or cannot rotate', 'Imaging needed', 'bad'], ['No imaging', 'No high-risk factor, a low-risk factor, and rotates 45°', 'No imaging', 'ok']],
+    formula: 'Three steps: high-risk factors → image; no low-risk factor → image; unable to rotate 45° → image.', source: 'Stiell IG et al. The Canadian C-spine rule for radiography in alert and stable trauma patients. JAMA 2001;286:1841–8.',
+    examples: [{ in: { l2: 1, l5: 1, rot: 1 }, out: 'No imaging', note: 'Stiell 2001' }, { in: { h1: 1, rot: 1 }, out: 'Image', note: 'Age 65+' }] });
+
+  C.push({ id: 'ottankle', noPts: true, name: 'Ottawa ankle and foot rules', short: 'Ottawa ankle', cat: 'acute', chapters: [],
+    about: 'Whether an ankle or midfoot injury needs an X-ray.',
+    fields: [head('Ankle X-ray if malleolar pain and any of:'), yn('a1', 'Bone tenderness at the posterior edge or tip of the lateral malleolus (lower 6 cm)'), yn('a2', 'Bone tenderness at the posterior edge or tip of the medial malleolus (lower 6 cm)'),
+      head('Foot X-ray if midfoot pain and any of:'), yn('f1', 'Bone tenderness at the base of the 5th metatarsal'), yn('f2', 'Bone tenderness at the navicular'), head('Either'), yn('wb', 'Unable to bear weight for 4 steps, both straight after injury and now')],
+    compute: function (v) { var ank = v.a1 || v.a2 || v.wb, ft = v.f1 || v.f2 || v.wb, k = ank && ft ? 'Ankle and foot X-ray' : ank ? 'Ankle X-ray' : ft ? 'Foot X-ray' : 'No X-ray';
+      return { v: k, u: '', lvl: ank || ft ? 'warn' : 'ok', h: ank || ft ? 'X-ray indicated' : 'Fracture very unlikely', t: ank || ft ? 'X-ray the indicated area.' : 'Treat as a sprain; review if not improving in 5–7 days.', x: [] }; },
+    bands: [['No X-ray', 'No criterion', 'Sensitivity close to 100% for significant fractures', 'ok'], ['Ankle X-ray', 'Malleolar criteria', 'Ankle series', 'warn'], ['Foot X-ray', 'Midfoot criteria', 'Foot series', 'warn'], ['Ankle and foot X-ray', 'Both', 'Both series', 'warn']],
+    formula: 'X-ray if pain in the zone plus bone tenderness at the named points or inability to bear weight.', source: 'Stiell IG et al. Decision rules for the use of radiography in acute ankle injuries. JAMA 1993;269:1127–32.',
+    examples: [{ in: { a1: 1 }, out: 'Ankle X-ray', note: 'Stiell 1993' }] });
+
+  scored({ id: 'ottknee', name: 'Ottawa knee rule', short: 'Ottawa knee', cat: 'acute', chapters: ['kneeoa'], max: 5, ids: ['k1', 'k2', 'k3', 'k4', 'k5'],
+    about: 'Whether an acute knee injury needs an X-ray.',
+    fields: [yn('k1', 'Age 55 or older'), yn('k2', 'Isolated tenderness of the patella'), yn('k3', 'Tenderness at the head of the fibula'), yn('k4', 'Cannot flex the knee to 90°'), yn('k5', 'Unable to bear weight for 4 steps, both straight after injury and now')],
+    bands: [[0, 1, 'None', 'No X-ray needed', 'ok'], [1, I, 'Any', 'X-ray the knee', 'warn']],
+    formula: 'X-ray if any of 5 criteria.', source: 'Stiell IG et al. Derivation of a decision rule for the use of radiography in acute knee injuries. Ann Emerg Med 1995;26:405–13.',
+    examples: [{ in: { k3: 1 }, out: 1, note: 'Stiell 1995: X-ray' }] });
+
+  scored({ id: 'ottsah', name: 'Ottawa subarachnoid haemorrhage rule', short: 'Ottawa SAH', cat: 'brain', chapters: ['migraine'], max: 6, ids: ['s1', 's2', 's3', 's4', 's5', 's6'],
+    about: 'For alert adults with a new severe non-traumatic headache that peaked within 1 hour.',
+    fields: [yn('s1', 'Age 40 or older'), yn('s2', 'Neck pain or stiffness'), yn('s3', 'Witnessed loss of consciousness'), yn('s4', 'Onset during exertion'), yn('s5', 'Thunderclap: instantly peaking pain'), yn('s6', 'Limited neck flexion on examination')],
+    bands: [[0, 1, 'None', 'SAH ruled out by the rule (sensitivity 100% in validation)', 'ok'], [1, I, 'Any', 'Investigate for SAH: same-day CT head (emergency referral)', 'bad']],
+    formula: 'Investigate if any of 6 criteria.', source: 'Perry JJ et al. Clinical decision rules to rule out subarachnoid hemorrhage for acute headache. JAMA 2013;310:1248–55.',
+    examples: [{ in: { s5: 1 }, out: 1, note: 'Perry 2013: investigate' }] });
+
+  C.push({ id: 'news2', name: 'NEWS2 (early warning score)', short: 'NEWS2', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid', 'cellulitis', 'copd'],
+    about: 'Spots the deteriorating adult from routine observations; also guides urgency of referral from OPD.',
+    fields: [num('rr', 'Respiratory rate', { unit: '/min', min: 0, max: 80 }), sel('sc', 'SpO₂ scale', [['Scale 1 (most patients)', 1], ['Scale 2 (hypercapnic failure, target 88–92%)', 2]], { def: 1 }),
+      num('sat', 'SpO₂', { unit: '%', min: 50, max: 100 }), yn('o2', 'On supplemental oxygen', 2), num('sbp', 'Systolic BP', { unit: 'mmHg', min: 30, max: 300 }), num('hr', 'Pulse', { unit: '/min', min: 0, max: 250 }),
+      sel('cv', 'Consciousness', [['Alert', 0], ['New confusion, or responds to voice or pain, or unresponsive', 3]]), num('t', 'Temperature', { unit: '°C', min: 30, max: 44 })],
+    compute: function (v) {
+      var p = {}; var rr = v.rr; p.rr = rr <= 8 ? 3 : rr <= 11 ? 1 : rr <= 20 ? 0 : rr <= 24 ? 2 : 3;
+      var s = v.sat; if (+v.sc === 2) p.sat = s <= 83 ? 3 : s <= 85 ? 2 : s <= 87 ? 1 : (s <= 92 || !v.o2) ? 0 : s <= 94 ? 1 : s <= 96 ? 2 : 3; else p.sat = s <= 91 ? 3 : s <= 93 ? 2 : s <= 95 ? 1 : 0;
+      p.o2 = v.o2 ? 2 : 0; var b = v.sbp; p.sbp = b <= 90 ? 3 : b <= 100 ? 2 : b <= 110 ? 1 : b <= 219 ? 0 : 3;
+      var h = v.hr; p.hr = h <= 40 ? 3 : h <= 50 ? 1 : h <= 90 ? 0 : h <= 110 ? 1 : h <= 130 ? 2 : 3; p.cv = +v.cv;
+      var t = v.t; p.t = t <= 35 ? 3 : t <= 36 ? 1 : t <= 38 ? 0 : t <= 39 ? 1 : 2;
+      var tot = 0, red = false; for (var k in p) { tot += p[k]; if (p[k] === 3) red = true; }
+      var bb = bandOf(this.bands, tot), h2 = tot >= 7 ? 'High' : tot >= 5 ? 'Medium' : red ? 'Low–medium (a single red score)' : 'Low';
+      return { v: tot, u: '/ 20', lvl: tot >= 5 || red ? 'bad' : tot >= 1 ? 'warn' : 'ok', h: h2 + ' clinical risk', t: red && tot < 5 ? 'A score of 3 in one parameter: urgent review by a clinician.' : bb[3], x: ['Points: RR ' + p.rr + ', SpO₂ ' + p.sat + ', oxygen ' + p.o2 + ', BP ' + p.sbp + ', pulse ' + p.hr + ', consciousness ' + p.cv + ', temperature ' + p.t + '.'] }; },
+    bands: [[0, 1, '0', 'Low: routine monitoring', 'ok'], [1, 5, '1–4', 'Low: assess; increase observations (a single 3 = urgent review)', 'warn'], [5, 7, '5–6', 'Medium: urgent review; from OPD, same-day hospital assessment', 'bad'], [7, I, '7 or more', 'High: emergency assessment; transfer now', 'bad']],
+    formula: 'Seven parameters scored 0–3 (oxygen 0 or 2); total 0–20.', source: 'Royal College of Physicians. National Early Warning Score (NEWS) 2: standardising the assessment of acute-illness severity in the NHS. London: RCP, 2017.',
+    examples: [{ in: { rr: 24, sc: 1, sat: 93, o2: 0, sbp: 105, hr: 112, cv: 0, t: 38.5 }, out: 8, note: 'RCP 2017 chart: 2 + 2 + 0 + 1 + 2 + 0 + 1 = 8' }] });
+
+  scored({ id: 'qsofa', name: 'qSOFA (sepsis risk)', short: 'qSOFA', cat: 'acute', chapters: ['cap', 'cystitis', 'cellulitis', 'typhoid', 'malaria'], max: 3, ids: ['q1', 'q2', 'q3'],
+    about: 'Bedside prompt for sepsis with poor outcome in a patient with suspected infection. Not a diagnostic test.',
+    fields: [yn('q1', 'Respiratory rate 22 or more'), yn('q2', 'Altered mentation (GCS below 15)'), yn('q3', 'Systolic BP 100 or less')],
+    bands: [[0, 2, '0–1', 'Lower risk (sepsis not excluded; use NEWS2 too)', 'warn'], [2, I, '2–3', 'High risk of poor outcome: treat as sepsis; transfer now', 'bad']],
+    formula: 'One point each, 0–3.', source: 'Singer M et al. The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA 2016;315:801–10. Surviving Sepsis Campaign 2021 (not as a single screen).',
+    examples: [{ in: { q1: 1, q3: 1 }, out: 2, note: 'Sepsis-3: high risk' }] });
+
+  scored({ id: 'sirs', name: 'SIRS criteria', short: 'SIRS', cat: 'acute', chapters: ['cap', 'typhoid'], max: 4, ids: ['s1', 's2', 's3', 's4'],
+    about: 'Systemic inflammatory response; used in several older sepsis and pancreatitis tools.',
+    fields: [yn('s1', 'Temperature above 38°C or below 36°C'), yn('s2', 'Heart rate above 90'), yn('s3', 'Respiratory rate above 20, or PaCO₂ below 32 mmHg'), yn('s4', 'White cells above 12 or below 4 × 10⁹/L, or over 10% bands')],
+    bands: [[0, 2, '0–1', 'SIRS not met', 'ok'], [2, I, '2–4', 'SIRS met: with suspected infection, look for sepsis', 'bad']],
+    formula: '2 or more of 4 criteria.', source: 'Bone RC et al. ACCP/SCCM Consensus Conference. Chest 1992;101:1644–55.',
+    examples: [{ in: { s1: 1, s2: 1 }, out: 2, note: 'Bone 1992: met' }] });
+
+  C.push({ id: 'lrinec', name: 'LRINEC (necrotising fasciitis)', short: 'LRINEC', cat: 'infect', chapters: ['cellulitis'],
+    about: 'Laboratory score that raises suspicion of necrotising soft tissue infection. A low score never overrides clinical signs.',
+    fields: [num('crp', 'CRP', { unit: 'mg/L', alt: [['mg/dL', 10]], min: 0, max: 600 }), num('wbc', 'White cells', { unit: '×10⁹/L', min: 0, max: 200 }), num('hb', 'Haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }),
+      NA, SCR, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 2000 })],
+    compute: function (v) { var s = (v.crp >= 150 ? 4 : 0) + (v.wbc > 25 ? 2 : v.wbc >= 15 ? 1 : 0) + (v.hb < 11 ? 2 : v.hb <= 13.5 ? 1 : 0) + (v.na < 135 ? 2 : 0) + (v.scr > 1.6 ? 2 : 0) + (v.glu > 180 ? 1 : 0), b = bandOf(this.bands, s);
+      return { v: s, u: '/ 13', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Pain out of proportion, rapid spread, skin necrosis, crepitus or shock: emergency surgical referral whatever the score.'] }; },
+    bands: [[0, 6, '0–5', 'Low risk (does not exclude it)', 'warn'], [6, 8, '6–7', 'Intermediate risk: urgent surgical opinion', 'bad'], [8, I, '8 or more', 'High risk: emergency surgical referral', 'bad']],
+    formula: 'CRP ≥150 mg/L 4; WBC 15–25 1, >25 2; Hb 11–13.5 1, <11 2; Na <135 2; creatinine >1.6 mg/dL (141 µmol/L) 2; glucose >180 mg/dL (10 mmol/L) 1.', source: 'Wong CH et al. The LRINEC score: a tool for distinguishing necrotizing fasciitis from other soft tissue infections. Crit Care Med 2004;32:1535–41.',
+    examples: [{ in: { crp: 200, wbc: 18, hb: 12, na: 132, scr: 1.2, glu: 150 }, out: 8, note: 'Wong 2004: 4 + 1 + 1 + 2 = 8' }] });
+
+  /* ----- Metabolic and endocrine ----- */
+  C.push({ id: 'findrisc', name: 'FINDRISC (10-year diabetes risk)', short: 'FINDRISC', cat: 'endo', chapters: ['t2dm', 'obesity'],
+    about: 'Finnish Diabetes Risk Score: eight questions to find people who should be tested for diabetes.',
+    fields: [sel('age', 'Age', [['Under 45', 0], ['45–54', 2], ['55–64', 3], ['Over 64', 4]]), sel('bmi', 'BMI', [['Under 25', 0], ['25–30', 1], ['Over 30', 3]]),
+      SEX, num('waist', 'Waist', { unit: 'cm', alt: [['inches', 2.54]], min: 40, max: 250 }), yn('pa', 'Less than 30 minutes of physical activity most days', 2), yn('veg', 'Does not eat vegetables or fruit every day', 1),
+      yn('bp', 'Ever taken medicine for high blood pressure', 2), yn('hg', 'Ever had high blood glucose (check-up, illness, pregnancy)', 5),
+      sel('fam', 'Family history of diabetes', [['None', 0], ['Grandparent, aunt, uncle or first cousin', 3], ['Parent, brother, sister or own child', 5]])],
+    compute: function (v) { var w = v.sex === 'm' ? (v.waist > 102 ? 4 : v.waist >= 94 ? 3 : 0) : (v.waist > 88 ? 4 : v.waist >= 80 ? 3 : 0);
+      var s = v.age + v.bmi + w + sum(v, ['pa', 'veg', 'bp', 'hg']) + v.fam, b = bandOf(this.bands, s); return { v: s, u: '/ 26', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['FINDRISC was built in Finland; South Asians develop diabetes at lower weight, so also see IDRS.'] }; },
+    bands: [[0, 7, 'Under 7', 'Low: about 1 in 100 will develop diabetes in 10 years', 'ok'], [7, 12, '7–11', 'Slightly elevated: about 1 in 25', 'ok'], [12, 15, '12–14', 'Moderate: about 1 in 6; test HbA1c or FPG', 'warn'],
+      [15, 21, '15–20', 'High: about 1 in 3; test now', 'bad'], [21, I, 'Over 20', 'Very high: about 1 in 2; test now', 'bad']],
+    formula: 'Age 0–4, BMI 0–3, waist 0–4 (sex-specific), activity 2, diet 1, BP medicine 2, high glucose 5, family 0–5; 0–26.', source: 'Lindström J, Tuomilehto J. The Diabetes Risk Score. Diabetes Care 2003;26:725–31.',
+    examples: [{ in: { age: 2, bmi: 1, sex: 'm', waist: 98, pa: 1, veg: 0, bp: 1, hg: 0, fam: 5 }, out: 15, note: 'Lindström 2003: 2 + 1 + 3 + 2 + 2 + 5 = 15 (high)' }] });
+
+  C.push({ id: 'idrs', name: 'Indian Diabetes Risk Score (IDRS)', short: 'IDRS', cat: 'endo', chapters: ['t2dm', 'obesity'],
+    about: 'Simple four-item diabetes risk score built for South Asians.',
+    fields: [sel('age', 'Age', [['Under 35', 0], ['35–49', 20], ['50 or older', 30]]), SEX, num('waist', 'Waist', { unit: 'cm', alt: [['inches', 2.54]], min: 40, max: 250 }),
+      sel('pa', 'Physical activity', [['Regular vigorous exercise or strenuous work', 0], ['Regular moderate exercise or moderate work', 10], ['Mild exercise or mild work', 20], ['No exercise and sedentary', 30]]),
+      sel('fam', 'Family history of diabetes', [['Neither parent', 0], ['One parent', 10], ['Both parents', 20]])],
+    compute: function (v) { var w = v.sex === 'm' ? (v.waist >= 100 ? 20 : v.waist >= 90 ? 10 : 0) : (v.waist >= 90 ? 20 : v.waist >= 80 ? 10 : 0), s = v.age + w + v.pa + v.fam, b = bandOf(this.bands, s);
+      return { v: s, u: '/ 100', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 30, 'Under 30', 'Low risk', 'ok'], [30, 60, '30–50', 'Moderate risk: lifestyle advice; test if other risk factors', 'warn'], [60, I, '60 or more', 'High risk: test HbA1c or fasting glucose', 'bad']],
+    formula: 'Age 0/20/30 + waist 0/10/20 (men <90/90–99/≥100; women <80/80–89/≥90) + activity 0–30 + family 0–20.', source: 'Mohan V et al. A simplified Indian Diabetes Risk Score for screening for undiagnosed diabetic subjects. J Assoc Physicians India 2005;53:759–63.',
+    examples: [{ in: { age: 20, sex: 'f', waist: 85, pa: 20, fam: 10 }, out: 60, note: 'Mohan 2005: 20 + 10 + 20 + 10 = 60 (high)' }] });
+
+  C.push({ id: 'homa', name: 'HOMA-IR (insulin resistance)', short: 'HOMA-IR', cat: 'endo', chapters: ['obesity', 'masld', 't2dm'],
+    about: 'Insulin resistance estimate from fasting glucose and insulin. A research tool; cut-offs vary by population.',
+    fields: [num('glu', 'Fasting glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 30, max: 600 }), num('ins', 'Fasting insulin', { unit: 'µU/mL', alt: [['pmol/L', 1 / 6]], min: 0.5, max: 500 })],
+    compute: function (v) { var h = v.glu * v.ins / 405, b = bandOf(this.bands, h); return { v: f(h, 2), u: '', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: ['Not needed to diagnose or treat diabetes or MASLD.'] }; },
+    bands: [[0, 1, 'Below 1.0', 'Insulin sensitive', 'ok'], [1, 2.5, '1.0–2.4', 'Usual range', 'ok'], [2.5, I, '2.5 or more', 'Suggests insulin resistance (South Asian cut-offs are often lower)', 'warn']],
+    formula: 'HOMA-IR = fasting glucose (mg/dL) × fasting insulin (µU/mL) ÷ 405.', source: 'Matthews DR et al. Homeostasis model assessment. Diabetologia 1985;28:412–9.',
+    examples: [{ in: { glu: 90, ins: 10 }, out: '2.22', note: 'Matthews 1985: 900 ÷ 405 = 2.22' }] });
+
+  C.push({ id: 'bws', name: 'Burch–Wartofsky score (thyroid storm)', short: 'Burch–Wartofsky', cat: 'endo', chapters: ['thyroid'],
+    about: 'Likelihood of thyroid storm in a thyrotoxic patient.',
+    fields: [sel('t', 'Temperature', [['Below 37.2°C (99°F)', 0], ['37.2–37.7°C (99–99.9°F)', 5], ['37.8–38.2°C (100–100.9°F)', 10], ['38.3–38.8°C (101–101.9°F)', 15], ['38.9–39.4°C (102–102.9°F)', 20], ['39.5–39.9°C (103–103.9°F)', 25], ['40°C (104°F) or more', 30]]),
+      sel('cns', 'Central nervous system', [['Absent', 0], ['Mild agitation', 10], ['Delirium, psychosis or extreme lethargy', 20], ['Seizure or coma', 30]]),
+      sel('gi', 'Gut and liver', [['Absent', 0], ['Diarrhoea, nausea, vomiting or abdominal pain', 10], ['Unexplained jaundice', 20]]),
+      sel('hr', 'Heart rate', [['Below 90', 0], ['90–109', 5], ['110–119', 10], ['120–129', 15], ['130–139', 20], ['140 or more', 25]]),
+      sel('hf', 'Heart failure', [['Absent', 0], ['Mild (pedal oedema)', 5], ['Moderate (bibasal crackles)', 10], ['Severe (pulmonary oedema)', 15]]), yn('af', 'Atrial fibrillation', 10), yn('pp', 'Precipitating event (infection, surgery, iodine, stopped antithyroid drugs)', 10)],
+    compute: function (v) { var s = sum(v, ['t', 'cns', 'gi', 'hr', 'hf', 'af', 'pp']), b = bandOf(this.bands, s); return { v: s, u: 'points', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 25, 'Below 25', 'Thyroid storm unlikely', 'warn'], [25, 45, '25–44', 'Impending storm: admit and treat', 'bad'], [45, I, '45 or more', 'Thyroid storm highly likely: emergency (ICU) care', 'bad']],
+    formula: 'Weighted points for temperature, CNS, GI, heart rate, heart failure, AF and precipitant.', source: 'Burch HB, Wartofsky L. Life-threatening thyrotoxicosis: thyroid storm. Endocrinol Metab Clin North Am 1993;22:263–77. ATA 2016 guideline.',
+    examples: [{ in: { t: 15, cns: 10, gi: 10, hr: 15, hf: 0, af: 0, pp: 10 }, out: 60, note: 'Burch 1993: storm likely' }] });
+
+  var STER = { hc: ['Hydrocortisone', 20], pred: ['Prednisolone', 5], mp: ['Methylprednisolone', 4], dex: ['Dexamethasone', 0.75], beta: ['Betamethasone', 0.75], tri: ['Triamcinolone', 4], cort: ['Cortisone', 25], defl: ['Deflazacort', 6] };
+  C.push({ id: 'steroid', name: 'Steroid dose equivalence', short: 'Steroids', cat: 'endo', chapters: ['asthma', 'copd', 'ra', 'osteoporosis', 'urticaria', 'uc', 'crohns'],
+    about: 'Converts an oral or IV glucocorticoid dose to the equivalent of other steroids (anti-inflammatory potency).',
+    fields: [sel('from', 'Steroid given', Object.keys(STER).map(function (k) { return [STER[k][0], k]; }), { def: 'pred' }), num('dose', 'Daily dose', { unit: 'mg', min: 0, max: 2000 })],
+    compute: function (v) { var pe = v.dose / STER[v.from][1] * 5, x = Object.keys(STER).filter(function (k) { return k !== v.from; }).map(function (k) { return STER[k][0] + ': ' + f(pe / 5 * STER[k][1], 2).replace(/\.?0+$/, '') + ' mg'; });
+      var b = bandOf(this.bands, pe); return { v: f(pe, 1).replace(/\.0$/, ''), u: 'mg prednisolone', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: x.concat(['Mineralocorticoid effect differs (hydrocortisone high, dexamethasone none).']) }; },
+    bands: [[0, 5, 'Under 5 mg prednisolone', 'Physiological range', 'ok'], [5, 7.5, '5–7.4 mg', 'Low dose: bone protection if 3 months or more', 'warn'], [7.5, 30, '7.5–29 mg', 'Moderate dose: adrenal suppression likely after 3 weeks; taper, steroid card', 'warn'], [30, I, '30 mg or more', 'High dose: infection, glucose and bone risks; taper', 'bad']],
+    formula: 'Equivalent doses: hydrocortisone 20, cortisone 25, prednisolone 5, methylprednisolone 4, triamcinolone 4, deflazacort 6, dexamethasone 0.75, betamethasone 0.75 mg.', source: 'BNF: Glucocorticoid therapy, equivalent anti-inflammatory doses. Liu D et al. Allergy Asthma Clin Immunol 2013;9:30.',
+    examples: [{ in: { from: 'dex', dose: 6 }, out: '40', note: 'BNF equivalence: 6 ÷ 0.75 × 5 = 40 mg prednisolone' }] });
+
+  C.push({ id: 'bsa', name: 'Body surface area', short: 'BSA', cat: 'endo', chapters: [],
+    about: 'Body surface area for chemotherapy and some drug doses.',
+    fields: [WT, HT],
+    compute: function (v) { var m = Math.sqrt(v.ht * v.wt / 3600), d = 0.007184 * Math.pow(v.wt, 0.425) * Math.pow(v.ht, 0.725);
+      return { v: f(m, 2), u: 'm² (Mosteller)', lvl: 'info', h: 'Du Bois: ' + f(d, 2) + ' m²', t: 'Typical adult BSA is about 1.6–2.0 m².', x: [] }; },
+    bands: [[0, 1.6, 'Below 1.6 m²', 'Small adult', 'info'], [1.6, 2.0001, '1.6–2.0 m²', 'Typical adult', 'info'], [2.0001, I, 'Above 2.0 m²', 'Large adult: check dose caps for chemotherapy', 'info']],
+    formula: 'Mosteller: √(height cm × weight kg ÷ 3600). Du Bois: 0.007184 × W^0.425 × H^0.725.', source: 'Mosteller RD. Simplified calculation of body-surface area. N Engl J Med 1987;317:1098. Du Bois D, Du Bois EF. Arch Intern Med 1916;17:863–71.',
+    examples: [{ in: { wt: 70, ht: 170 }, out: '1.82', note: 'Mosteller: √(170 × 70 ÷ 3600) = 1.82' }] });
+
+  scored({ id: 'must', name: 'MUST (malnutrition screening)', short: 'MUST', cat: 'endo', chapters: ['tb', 'cld', 'copd', 'coeliac', 'crohns'], max: 6, ids: ['b', 'w', 'a'],
+    about: 'Malnutrition Universal Screening Tool for adults.',
+    fields: [sel('b', 'BMI', [['Over 20', 0], ['18.5–20', 1], ['Under 18.5', 2]]), sel('w', 'Unplanned weight loss in 3–6 months', [['Under 5%', 0], ['5–10%', 1], ['Over 10%', 2]]),
+      yn('a', 'Acutely ill and no (or likely no) nutritional intake for more than 5 days', 2)],
+    bands: [[0, 1, '0', 'Low risk: routine care; rescreen', 'ok'], [1, 2, '1', 'Medium risk: observe, record intake for 3 days', 'warn'], [2, I, '2 or more', 'High risk: treat; refer to a dietitian', 'bad']],
+    formula: 'BMI 0–2 + weight loss 0–2 + acute disease 0/2.', source: 'BAPEN. The MUST Report. 2003 (Elia M). www.bapen.org.uk.',
+    examples: [{ in: { b: 1, w: 1 }, out: 2, note: 'BAPEN: high risk' }] });
+
+  /* ----- Joints ----- */
+  scored({ id: 'goutdx', name: 'Gout diagnostic rule (without joint fluid)', short: 'Gout rule', cat: 'bone', chapters: ['gout'], max: 13, ids: ['m', 'p', 'o', 'r', 'mtp', 'h', 'u'],
+    about: 'Probability of gout in primary care when joint fluid cannot be examined.',
+    fields: [yn('m', 'Male', 2), yn('p', 'Previous patient-reported arthritis attack', 2), yn('o', 'Onset within 1 day', 0.5), yn('r', 'Joint redness', 1), yn('mtp', 'First MTP joint involved', 2.5),
+      yn('h', 'Hypertension or 1 or more cardiovascular diseases', 1.5), yn('u', 'Serum urate above 5.88 mg/dL (350 µmol/L)', 3.5)],
+    bands: [[0, 4.01, '4 or less', 'Gout unlikely (about 2%)', 'ok'], [4.01, 8, 'Above 4 to under 8', 'Uncertain (about 31%): aspirate the joint if possible', 'warn'], [8, I, '8 or more', 'Gout very likely (about 80%)', 'bad']],
+    formula: 'Weighted sum of 7 items, 0–13.', source: 'Janssens HJ et al. A diagnostic rule for acute gouty arthritis in primary care without joint fluid analysis. Arch Intern Med 2010;170:1120–6.',
+    examples: [{ in: { m: 1, o: 1, r: 1, mtp: 1, u: 1 }, out: 9.5, note: 'Janssens 2010: 9.5 = gout likely' }] });
+
+  /* ----- Pregnancy ----- */
+  C.push({ id: 'edd', name: 'Due date and gestational age', short: 'Due date', cat: 'preg', chapters: [],
+    about: 'Estimated date of delivery from the last menstrual period (Naegele), and the gestational age today.',
+    fields: [{ t: 'date', id: 'lmp', label: 'First day of last menstrual period' }, num('cyc', 'Usual cycle length', { unit: 'days', min: 20, max: 45, opt: true, hint: 'Leave blank for 28.' })],
+    compute: function (v) { var d = new Date(v.lmp + 'T00:00:00'); if (isNaN(d)) return { missing: ['a valid date'] };
+      var adj = (+v.cyc || 28) - 28, edd = new Date(d), now = new Date(); edd.setDate(edd.getDate() + 280 + adj); now.setHours(0, 0, 0, 0);
+      var ga = Math.floor((now - d) / 864e5) - adj, w = Math.floor(ga / 7), dd = ga - w * 7, fmt = function (x) { return x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+      var b = bandOf(this.bands, ga / 7);
+      return { v: fmt(edd), bv: ga / 7, u: 'due date', lvl: 'info', h: ga >= 0 ? 'Today: ' + w + ' weeks ' + dd + ' days' : 'Date is in the future', t: b ? b[3] : 'Check the date.', x: ['Dating by first-trimester ultrasound is more accurate than LMP when they differ by more than 7 days.'] }; },
+    bands: [[0, 14, 'Up to 13+6 weeks', 'First trimester', 'info'], [14, 28, '14–27+6 weeks', 'Second trimester', 'info'], [28, 37, '28–36+6 weeks', 'Third trimester (preterm before 37)', 'info'], [37, 42, '37–41+6 weeks', 'Term', 'info'], [42, I, '42 weeks or more', 'Post-term: refer', 'info']],
+    formula: 'EDD = LMP + 280 days (+ cycle length − 28). GA = days since LMP (− cycle adjustment).', source: 'Naegele\'s rule; ACOG Committee Opinion 700 (2017), Methods for estimating the due date.',
+    examples: [{ in: { lmp: '2026-01-01' }, out: '8 Oct 2026', note: 'Naegele: 1 Jan 2026 + 280 days = 8 Oct 2026' }] });
+
+  C.push({ id: 'bishop', name: 'Bishop score (cervix before induction)', short: 'Bishop', cat: 'preg', chapters: [],
+    about: 'How ready the cervix is for induction of labour.',
+    fields: [sel('dil', 'Dilatation', [['Closed', 0], ['1–2 cm', 1], ['3–4 cm', 2], ['5 cm or more', 3]]), sel('eff', 'Effacement', [['0–30%', 0], ['40–50%', 1], ['60–70%', 2], ['80% or more', 3]]),
+      sel('sta', 'Station', [['−3', 0], ['−2', 1], ['−1 or 0', 2], ['+1 or +2', 3]]), sel('con', 'Consistency', [['Firm', 0], ['Medium', 1], ['Soft', 2]]), sel('pos', 'Position', [['Posterior', 0], ['Mid', 1], ['Anterior', 2]])],
+    compute: function (v) { var s = sum(v, ['dil', 'eff', 'sta', 'con', 'pos']), b = bandOf(this.bands, s); return { v: s, u: '/ 13', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
+    bands: [[0, 7, '6 or less', 'Unfavourable cervix: ripening (prostaglandin or balloon) before induction', 'warn'], [7, 8, '7', 'Intermediate', 'warn'], [8, I, '8 or more', 'Favourable: induction likely to succeed, like spontaneous labour', 'ok']],
+    formula: 'Five items: dilatation, effacement, station 0–3; consistency, position 0–2.', source: 'Bishop EH. Pelvic scoring for elective induction. Obstet Gynecol 1964;24:266–8. NICE NG207.',
+    examples: [{ in: { dil: 1, eff: 1, sta: 1, con: 1, pos: 1 }, out: 5, note: 'Bishop 1964: unfavourable' }] });
+
+  /* ----- Surgery and anaesthesia ----- */
+  scored({ id: 'apfel', name: 'Apfel score (postoperative nausea)', short: 'Apfel', cat: 'periop', chapters: [], max: 4, ids: ['f', 'ns', 'hx', 'op'],
+    about: 'Risk of postoperative nausea and vomiting after general anaesthesia.',
+    fields: [yn('f', 'Female'), yn('ns', 'Non-smoker'), yn('hx', 'History of PONV or motion sickness'), yn('op', 'Postoperative opioids expected')],
+    bands: [[0, 1, '0', 'Risk about 10%', 'ok'], [1, 2, '1', 'About 21%', 'ok'], [2, 3, '2', 'About 39%: one or two antiemetics', 'warn'], [3, 4, '3', 'About 61%: multimodal prophylaxis', 'bad'], [4, I, '4', 'About 79%: multimodal prophylaxis', 'bad']],
+    formula: 'One point each, 0–4.', source: 'Apfel CC et al. A simplified risk score for predicting postoperative nausea and vomiting. Anesthesiology 1999;91:693–700.',
+    examples: [{ in: { f: 1, ns: 1 }, out: 2, note: 'Apfel 1999: 39%' }] });
+
+  C.push({ id: 'parkland', name: 'Parkland formula (burns fluid)', short: 'Parkland', cat: 'acute', chapters: [],
+    about: 'IV crystalloid in the first 24 hours after a burn of 20% body surface area or more in adults.',
+    fields: [WT, num('tbsa', 'Burned area (partial and full thickness)', { unit: '% TBSA', min: 1, max: 100 })],
+    compute: function (v) { var t = 4 * v.wt * v.tbsa, b = bandOf(this.bands, v.tbsa);
+      return { v: Math.round(t), u: 'mL in 24 h', lvl: b[4], h: 'First 8 h: ' + Math.round(t / 2) + ' mL (' + Math.round(t / 16) + ' mL/h)', t: 'Then ' + Math.round(t / 2) + ' mL over the next 16 h (' + Math.round(t / 32) + ' mL/h). Timed from the burn, not from arrival. Titrate to urine output 0.5 mL/kg/h. ' + b[3], x: ['Do not count superficial (red, no blisters) areas.'] }; },
+    bands: [[0, 20, 'Under 20% TBSA', 'Oral or maintenance fluid may suffice; still refer large or special-area burns', 'warn'], [20, I, '20% or more', 'Formal resuscitation; refer to a burns unit', 'bad']],
+    formula: 'Ringer lactate 4 mL × kg × %TBSA over 24 h: half in the first 8 h from the burn, half in the next 16 h.', source: 'Baxter CR, Shires T. Physiological response to crystalloid resuscitation of severe burns. Ann N Y Acad Sci 1968;150:874–94. ABA / ATLS.',
+    examples: [{ in: { wt: 70, tbsa: 30 }, out: 8400, note: 'Parkland: 4 × 70 × 30 = 8400 mL' }] });
+
   /* ---------- Categories, lookup and runner ---------- */
   var CATS = [['kidney', 'Kidney and urology'], ['heart', 'Heart and vessels'], ['clot', 'Blood clots'], ['lung', 'Lungs'], ['liver', 'Liver'], ['gut', 'Gut'],
-    ['brain', 'Brain and nerves'], ['mind', 'Mental health and sleep'], ['bone', 'Joints and bones'], ['infect', 'Infection'], ['skin', 'Skin'], ['endo', 'Metabolic and lab tools']];
+    ['brain', 'Brain and nerves'], ['mind', 'Mental health and sleep'], ['bone', 'Joints and bones'], ['infect', 'Infection'], ['skin', 'Skin'], ['endo', 'Metabolic and lab tools'],
+    ['acute', 'Emergency and acute care'], ['fluids', 'Fluids, electrolytes and acid–base'], ['blood', 'Blood'], ['preg', 'Pregnancy'], ['periop', 'Surgery and anaesthesia']];
   var byId = {}; C.forEach(function (c) { byId[c.id] = c; });
 
   // Fills in yes/no defaults, checks required fields, then computes. Values arrive in canonical units.
@@ -1106,6 +1733,7 @@
       if (fl.t === 'head') return;
       var x = vals[fl.id];
       if (fl.t === 'yn') { v[fl.id] = x ? fl.pts : 0; return; }
+      if (fl.t === 'date') { if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(x)) { missing.push(fl.label); v[fl.id] = ''; } else v[fl.id] = x; return; }
       if (fl.t === 'sel') { if ((x === undefined || x === null || x === '') && fl.def !== undefined) x = fl.def; if (x === undefined || x === null || x === '') { if (!fl.opt) missing.push(fl.label); v[fl.id] = ''; } else v[fl.id] = typeof fl.opts[0][1] === 'number' ? +x : x; return; }
       if (x === undefined || x === null || x === '' || isNaN(x)) { if (!fl.opt) missing.push(fl.label); v[fl.id] = ''; } else v[fl.id] = +x;
     });

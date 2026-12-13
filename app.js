@@ -462,7 +462,9 @@
     [/ABCD²|ABCD2/, 'abcd2'], [/NIHSS/, 'nihss'], [/\bGCS\b/, 'gcs'], [/\bCDAI\b/, 'cdai'], [/DAS28/, 'das28'], [/2010 ACR\/EULAR classification/, 'acreular'],
     [/\bIPSS\b/, 'ipss'], [/\bDN4\b/, 'dn4'], [/STarT Back/, 'startback'], [/\bPOEM\b/, 'poem'], [/\bUAS7\b/, 'uas7'], [/Urticaria Control Test|\bUCT\b/, 'uct'],
     [/Truelove[–-]Witts/, 'truelove'], [/\bKFRE\b/, 'kfre'], [/Cockcroft[–-]Gault/, 'crcl'], [/CKD-EPI/, 'egfr'], [/PREVENT/, 'prevent'], [/mMRC/, 'goldabe'],
-    [/\bFRAX\b/, 'fraxgc'], [/waist-to-height ratio|Waist-to-height ratio/, 'bmi'], [/Hb electrophoresis/, 'mentzer']
+    [/\bFRAX\b/, 'fraxgc'], [/waist-to-height ratio|Waist-to-height ratio/, 'bmi'], [/Hb electrophoresis/, 'mentzer'],
+    [/partial Mayo|Mayo score/, 'pmayo'], [/Ganzoni/, 'ganzoni'], [/\bAUDIT(-C)?\b/, 'audit'], [/NEWS2/, 'news2'], [/qSOFA/, 'qsofa'], [/Blatchford/, 'gbs'], [/Rockall/, 'rockall'],
+    [/Harvey[–-]Bradshaw/, 'hbi'], [/Burch[–-]Wartofsky/, 'bws'], [/FINDRISC/, 'findrisc'], [/HEART score/, 'heart'], [/TIMI (risk )?score/, 'timi'], [/Maddrey/, 'maddrey'], [/LRINEC/, 'lrinec'], [/CIWA/, 'ciwa'], [/ROSIER/, 'rosier']
   ];
   function calcsFor(chId) {
     return MC ? MC.list.filter(function (c) { return c.chapters.indexOf(chId) >= 0; })
@@ -554,8 +556,12 @@
         h += '<div class="cf cf-sel"><div class="cf-l">' + esc(fl.label) + (fl.opt ? ' <em>optional</em>' : '') + (fl.hint ? '<small>' + esc(fl.hint) + '</small>' : '') + '</div><div class="opts' + (long ? ' long' : '') + '" data-id="' + fl.id + '">' +
           fl.opts.map(function (o) {
             var isOn = cur !== undefined && cur !== null && cur !== '' && String(cur) === String(o[1]);
-            var showPts = typeof o[1] === 'number' && c.id !== 'units';
+            var showPts = typeof o[1] === 'number' && c.id !== 'units' && !c.noPts;
             return '<button type="button" class="opt' + (isOn ? ' on' : '') + '" data-v="' + esc(String(o[1])) + '"><span>' + esc(o[0]) + '</span>' + (showPts ? '<b>' + o[1] + '</b>' : '') + '</button>'; }).join('') + '</div></div>';
+        return;
+      }
+      if (fl.t === 'date') {
+        h += '<label class="cf cf-num"><span class="cf-l">' + esc(fl.label) + '</span><span class="numwrap"><input type="date" class="cf-date" data-id="' + fl.id + '" value="' + esc(vals[fl.id] || '') + '"></span></label>';
         return;
       }
       var u = unitOf(fl), fac = factorOf(fl, u), shown = vals[fl.id] != null && vals[fl.id] !== '' ? fmtIn(vals[fl.id] / fac) : '';
@@ -603,7 +609,10 @@
         update();
       });
     });
-    view.querySelectorAll('.cf-num input').forEach(function (inp) {
+    view.querySelectorAll('input.cf-date').forEach(function (inp) {
+      inp.addEventListener('input', function () { vals[inp.dataset.id] = inp.value; update(); });
+    });
+    view.querySelectorAll('.cf-num input:not(.cf-date)').forEach(function (inp) {
       inp.addEventListener('input', function () {
         var fl = c.fields.filter(function (x) { return x.id === inp.dataset.id; })[0], t = inp.value.replace(',', '.').trim(), n = parseFloat(t);
         vals[fl.id] = t === '' || isNaN(n) ? '' : n * factorOf(fl, unitOf(fl));
