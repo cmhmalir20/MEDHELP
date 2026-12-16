@@ -178,7 +178,7 @@
       });
     return src.then(function (res) {
       book = res.book; chapters = {}; index = []; drugs = []; flags = [];
-      document.getElementById('aboutText').textContent = book.chapters.length + ' chapters, reviewed by consultants of the relevant specialities.';
+      document.getElementById('aboutText').textContent = book.chapters.length + ' chapters.';
       book.chapters.forEach(function (c) { if (res.md[c.id] != null) buildChapter(c, res.md[c.id]); });
       book.chapters = book.chapters.filter(function (c) { return chapters[c.id]; });
     });
@@ -192,7 +192,7 @@
   function setTab(t) { document.querySelectorAll('.tab').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); }); }
 
   function statusPill(m) {
-    return '<span class="pill approved">' + esc(m.version) + ', consultant reviewed</span>';
+    return '<span class="pill approved">' + esc(m.version) + '</span>';
   }
 
   function chapterRow(c) {
@@ -303,7 +303,7 @@
     setBar(m.title, m.version + ' · checked ' + fmtDate(m.checked), true); setTab('home');
     var saved = store.get('saved', []);
     var h = '<div class="ch-head"><h2>' + esc(m.title) + '</h2>';
-    h += '<div class="draft-note ok"><span><b>' + esc(m.version) + ', reviewed by specialty consultants.</b> Evidence checked ' + fmtDate(m.checked) + '.</span></div>';
+    h += '<div class="draft-note ok"><span><b>' + esc(m.version) + '.</b> Evidence checked ' + fmtDate(m.checked) + '.</span></div>';
     var cl = calcsFor(id);
     if (cl.length) h += '<div class="ch-calcs"><span class="ch-calcs-k">' + tIcon('calc') + 'Calculators</span>' + cl.map(function (c) { return '<a class="chip" href="#calc/' + c.id + '">' + esc(c.short) + '</a>'; }).join('') + '</div>';
     h += '</div><nav class="chips" id="chips">';
