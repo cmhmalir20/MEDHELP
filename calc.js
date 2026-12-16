@@ -386,7 +386,7 @@
       return { v: 'Group ' + g, u: '', lvl: g === 'A' ? 'ok' : g === 'B' ? 'warn' : 'bad',
         h: g === 'E' ? 'Exacerbation risk' : g === 'B' ? 'More symptoms, low exacerbation risk' : 'Fewer symptoms, low exacerbation risk',
         t: { A: 'Start a long-acting bronchodilator (GOLD 2027: a LAMA).', B: 'Start LABA + LAMA; assess for pulmonary rehabilitation.', E: 'Start LABA + LAMA; consider adding ICS if blood eosinophils are 300/µL or more; pulmonary rehabilitation.' }[g],
-        x: ['The chapter flags the GOLD 2027 group E definition as not re-verified; this calculator uses the established rule (2 or more moderate, or 1 or more hospitalised).'] };
+        x: ['Group E uses the established rule: 2 or more moderate exacerbations, or 1 or more hospitalised.'] };
     },
     formula: 'E: 2 or more moderate exacerbations, or 1 or more leading to admission. Otherwise B if mMRC ≥2 or CAT ≥10, else A.',
     source: 'Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2023–2027 reports, ABE assessment tool.',
