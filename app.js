@@ -148,6 +148,9 @@
       var box = document.createElement('div'); box.innerHTML = s.html;
       if (s.n === '4') {
         box.querySelectorAll('table tbody tr').forEach(function (tr) {
+          // Only dose tables whose first column lists medicines (header such as Drug, Medicine, Generic).
+          var th = tr.closest('table').querySelector('th');
+          if (!th || !/drug|medicine|generic|option|regimen|product|culprit|form|agent|nutrient/i.test(th.textContent)) return;
           var td = tr.querySelector('td'); if (!td) return;
           var st = td.querySelector('strong'), raw = st ? st.textContent : cellText(td);
           var name = raw.split(/\s\(|\s+\d|:|,|;/)[0].replace(/\*/g, '').trim();

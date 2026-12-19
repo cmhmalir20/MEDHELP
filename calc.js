@@ -107,7 +107,7 @@
 
   C.push({
     id: 'kdigo', name: 'CKD stage and risk (KDIGO G and A)', short: 'KDIGO', cat: 'kidney',
-    chapters: ['ckd', 't2dm', 'htn', 'acd', 'nephrotic'],
+    chapters: ['ckd', 't2dm', 'htn', 'acd', 'nephrotic', 'sle'],
     about: 'Puts eGFR and urine albumin–creatinine ratio (ACR) together into the KDIGO G/A stage and its risk colour.',
     fields: [num('egfr', 'eGFR', { unit: 'mL/min/1.73 m²', min: 1, max: 200 }), num('acr', 'Urine ACR', { unit: 'mg/g', alt: [['mg/mmol', 8.84]], min: 0, max: 20000 })],
     compute: function (v) {
@@ -412,7 +412,7 @@
 
   C.push({
     id: 'packyr', name: 'Pack-years of smoking', short: 'Pack-years', cat: 'lung',
-    chapters: ['copd', 'lipid', 'osteoporosis', 'lungca', 'nodule'],
+    chapters: ['copd', 'lipid', 'osteoporosis', 'lungca', 'nodule', 'haematuria'],
     about: 'Cumulative tobacco exposure.',
     fields: [num('cpd', 'Cigarettes per day', { unit: '', min: 0, max: 200 }), num('yrs', 'Years smoked', { unit: 'years', min: 0, max: 90 })],
     compute: function (v) {
@@ -428,7 +428,7 @@
   /* ===== Liver ===== */
   C.push({
     id: 'childpugh', name: 'Child–Pugh score', short: 'Child–Pugh', cat: 'liver',
-    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'gca', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti'],
+    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'gca', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti', 'sebderm'],
     about: 'Severity of cirrhosis; also used by drug labels for liver dose limits.',
     fields: [BILI, ALB, INR, sel('asc', 'Ascites', [['None', 1], ['Slight (controlled with diuretics)', 2], ['Moderate to severe (or refractory)', 3]]),
       sel('he', 'Hepatic encephalopathy', [['None', 1], ['Grade 1–2 (or controlled with medicine)', 2], ['Grade 3–4 (or refractory)', 3]])],
@@ -958,7 +958,7 @@
 
   C.push({
     id: 'corrca', name: 'Corrected calcium', short: 'Corr. Ca', cat: 'endo',
-    chapters: ['osteoporosis', 'ckd', 'b12', 'lungca', 'pancreatitis'],
+    chapters: ['osteoporosis', 'ckd', 'b12', 'lungca', 'pancreatitis', 'hypercal'],
     about: 'Adjusts total calcium for a low albumin.',
     fields: [num('ca', 'Total calcium', { unit: 'mg/dL', alt: [['mmol/L', 4.008]], min: 2, max: 20 }), ALB],
     compute: function (v) {
@@ -974,7 +974,7 @@
 
   C.push({
     id: 'mentzer', name: 'Mentzer index (thalassaemia trait or iron deficiency)', short: 'Mentzer', cat: 'endo',
-    chapters: ['ida'],
+    chapters: ['ida', 'thal'],
     about: 'Quick screen in microcytic anaemia. Confirm with ferritin and Hb electrophoresis; it is common in Pakistan to have both.',
     fields: [num('mcv', 'MCV', { unit: 'fL', min: 40, max: 130 }), num('rbc', 'Red cell count', { unit: '×10¹²/L', min: 1, max: 9 })],
     compute: function (v) {
@@ -1201,7 +1201,7 @@
     formula: 'Site 0–2 + one point each for platelets, haemoglobin/ESA, white cells, BMI.', source: 'Khorana AA et al. Development and validation of a predictive model for chemotherapy-associated thrombosis. Blood 2008;111:4902–7. ASCO VTE guideline 2023.',
     examples: [{ in: { k1: 2, k2: 1 }, out: 3, note: 'Khorana 2008: high' }] });
 
-  scored({ id: 'fourts', name: '4Ts score (heparin-induced thrombocytopenia)', short: '4Ts', cat: 'clot', chapters: ['vte'], max: 8, ids: ['f1', 'f2', 'f3', 'f4'],
+  scored({ id: 'fourts', name: '4Ts score (heparin-induced thrombocytopenia)', short: '4Ts', cat: 'clot', chapters: ['vte', 'itp'], max: 8, ids: ['f1', 'f2', 'f3', 'f4'],
     about: 'Pre-test probability of HIT in a patient on heparin with falling platelets.',
     fields: [sel('f1', 'Thrombocytopenia', [['Fall under 30%, or nadir below 10', 0], ['Fall 30–50%, or nadir 10–19 × 10⁹/L', 1], ['Fall over 50% and nadir 20 × 10⁹/L or more', 2]]),
       sel('f2', 'Timing of the fall', [['Within 4 days with no recent heparin', 0], ['Probably 5–10 days but unclear, after day 10, or within 1 day with heparin 30–100 days ago', 1], ['Day 5–10, or within 1 day with heparin in the past 30 days', 2]]),
