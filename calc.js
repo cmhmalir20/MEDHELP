@@ -58,7 +58,7 @@
   /* ===== Kidney ===== */
   C.push({
     id: 'egfr', name: 'eGFR (CKD-EPI 2021)', short: 'eGFR', cat: 'kidney',
-    chapters: ['ckd', 't2dm', 'htn', 'hf', 'af', 'gout', 'lipid', 'kneeoa', 'cystitis', 'osteoporosis', 'ra', 'neuropain', 'oab', 'bph', 'masld', 'obesity', 'aki', 'diabfoot', 'hyperk', 'hiv', 'colic'],
+    chapters: ['ckd', 't2dm', 'htn', 'hf', 'af', 'gout', 'lipid', 'kneeoa', 'cystitis', 'osteoporosis', 'ra', 'neuropain', 'oab', 'bph', 'masld', 'obesity', 'aki', 'diabfoot', 'hyperk', 'hiv', 'colic', 'maled'],
     about: 'Estimated GFR from creatinine, with cystatin C if you have it. Race-free 2021 equations, as used by KDIGO 2024.',
     fields: [AGE, SEX, SCR, num('cys', 'Cystatin C', { unit: 'mg/L', min: 0.2, max: 10, opt: true })],
     compute: function (v) {
@@ -82,7 +82,7 @@
 
   C.push({
     id: 'crcl', name: 'Creatinine clearance (Cockcroft–Gault)', short: 'CrCl', cat: 'kidney',
-    chapters: ['af', 'vte', 'neuropain', 'hepb', 'osteoporosis', 'ckd', 'cellulitis', 'epilepsy', 'tb', 'typhoid', 'cystitis', 'cap', 'stroke', 'aki', 'hiv', 'zoster', 'colic'],
+    chapters: ['af', 'vte', 'neuropain', 'hepb', 'osteoporosis', 'ckd', 'cellulitis', 'epilepsy', 'tb', 'typhoid', 'cystitis', 'cap', 'stroke', 'aki', 'hiv', 'zoster', 'colic', 'pad', 'fibro'],
     about: 'Creatinine clearance for drug dosing. DOAC labels and most renal dose tables were built on this, not on eGFR.',
     fields: [AGE, SEX, WT, SCR, num('ht', 'Height (for ideal body weight)', { unit: 'cm', alt: [['m', 100], ['inches', 2.54]], min: 100, max: 230, opt: true })],
     compute: function (v) {
@@ -199,7 +199,7 @@
 
   C.push({
     id: 'prevent', noPts: true, name: 'PREVENT 10-year cardiovascular risk', short: 'PREVENT', cat: 'heart',
-    chapters: ['lipid', 't2dm', 'htn', 'obesity', 'ckd'],
+    chapters: ['lipid', 't2dm', 'htn', 'obesity', 'ckd', 'pad', 'maled'],
     about: 'AHA PREVENT base equations: 10-year risk of total cardiovascular disease, atherosclerotic disease (ASCVD) and heart failure. For adults 30–79 without known cardiovascular disease.',
     fields: [num('age', 'Age', { unit: 'years', min: 30, max: 79, step: 1 }), SEX, TC, HDL, num('sbp', 'Systolic BP', { unit: 'mmHg', min: 90, max: 200 }),
       yn('bptx', 'On blood pressure medicine'), yn('dm', 'Diabetes'), yn('smk', 'Current smoker'),
@@ -239,7 +239,7 @@
 
   C.push({
     id: 'ldl', name: 'LDL cholesterol (Friedewald and Sampson) and non-HDL', short: 'LDL-C', cat: 'heart',
-    chapters: ['lipid', 'ihd', 't2dm'],
+    chapters: ['lipid', 'ihd', 't2dm', 'pad'],
     about: 'Calculated LDL-C from a standard lipid profile, plus non-HDL cholesterol.',
     fields: [TC, HDL, TG],
     compute: function (v) {
@@ -1138,7 +1138,7 @@
     formula: 'One point per predictor, 0–6.', source: 'Lee TH et al. Derivation and prospective validation of a simple index for prediction of cardiac risk of major noncardiac surgery. Circulation 1999;100:1043–9. Duceppe E et al. CCS guidelines 2017 (updated risks in brackets).',
     examples: [{ in: { r1: 1, r5: 1 }, out: 2, note: 'Lee 1999: class III' }] });
 
-  scored({ id: 'orbit', name: 'ORBIT bleeding score (on anticoagulation)', short: 'ORBIT', cat: 'heart', chapters: ['af', 'vte'], max: 7, ids: ['o1', 'o2', 'o3', 'o4', 'o5'],
+  scored({ id: 'orbit', name: 'ORBIT bleeding score (on anticoagulation)', short: 'ORBIT', cat: 'heart', chapters: ['af', 'vte', 'pad'], max: 7, ids: ['o1', 'o2', 'o3', 'o4', 'o5'],
     about: 'Major bleeding risk in AF patients on oral anticoagulants. ESC 2024 mentions it alongside HAS-BLED.',
     fields: [yn('o1', 'Low haemoglobin (men below 13, women below 12 g/dL) or low haematocrit, or anaemia history', 2), yn('o2', 'Age over 74'), yn('o3', 'Previous bleeding', 2),
       yn('o4', 'eGFR below 60'), yn('o5', 'Antiplatelet treatment')],
@@ -1147,7 +1147,7 @@
     formula: 'Haemoglobin/anaemia 2, age >74 1, bleeding history 2, eGFR <60 1, antiplatelet 1.', source: 'O\'Brien EC et al. The ORBIT bleeding score. Eur Heart J 2015;36:3258–64.',
     examples: [{ in: { o1: 1, o2: 1 }, out: 3, note: "O'Brien 2015: medium" }] });
 
-  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid', 'varicose', 'diabfoot'],
+  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid', 'varicose', 'diabfoot', 'pad'],
     about: 'Screens for peripheral artery disease from Doppler systolic pressures. Use the higher arm pressure and the higher ankle pressure of each leg.',
     fields: [num('arm', 'Higher arm systolic pressure', { unit: 'mmHg', min: 50, max: 300 }), num('ank', 'Higher ankle pressure (dorsalis pedis or posterior tibial), this leg', { unit: 'mmHg', min: 0, max: 400 })],
     compute: function (v) { var a = v.ank / v.arm, b = bandOf(this.bands, a);
