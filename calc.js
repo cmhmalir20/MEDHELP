@@ -58,7 +58,7 @@
   /* ===== Kidney ===== */
   C.push({
     id: 'egfr', name: 'eGFR (CKD-EPI 2021)', short: 'eGFR', cat: 'kidney',
-    chapters: ['ckd', 't2dm', 'htn', 'hf', 'af', 'gout', 'lipid', 'kneeoa', 'cystitis', 'osteoporosis', 'ra', 'neuropain', 'oab', 'bph', 'masld', 'obesity'],
+    chapters: ['ckd', 't2dm', 'htn', 'hf', 'af', 'gout', 'lipid', 'kneeoa', 'cystitis', 'osteoporosis', 'ra', 'neuropain', 'oab', 'bph', 'masld', 'obesity', 'aki', 'diabfoot', 'hyperk', 'hiv', 'colic'],
     about: 'Estimated GFR from creatinine, with cystatin C if you have it. Race-free 2021 equations, as used by KDIGO 2024.',
     fields: [AGE, SEX, SCR, num('cys', 'Cystatin C', { unit: 'mg/L', min: 0.2, max: 10, opt: true })],
     compute: function (v) {
@@ -82,7 +82,7 @@
 
   C.push({
     id: 'crcl', name: 'Creatinine clearance (Cockcroft–Gault)', short: 'CrCl', cat: 'kidney',
-    chapters: ['af', 'vte', 'neuropain', 'hepb', 'osteoporosis', 'ckd', 'cellulitis', 'epilepsy', 'tb', 'typhoid', 'cystitis', 'cap', 'stroke'],
+    chapters: ['af', 'vte', 'neuropain', 'hepb', 'osteoporosis', 'ckd', 'cellulitis', 'epilepsy', 'tb', 'typhoid', 'cystitis', 'cap', 'stroke', 'aki', 'hiv', 'zoster', 'colic'],
     about: 'Creatinine clearance for drug dosing. DOAC labels and most renal dose tables were built on this, not on eGFR.',
     fields: [AGE, SEX, WT, SCR, num('ht', 'Height (for ideal body weight)', { unit: 'cm', alt: [['m', 100], ['inches', 2.54]], min: 100, max: 230, opt: true })],
     compute: function (v) {
@@ -264,7 +264,7 @@
 
   C.push({
     id: 'qtc', name: 'Corrected QT interval (QTc)', short: 'QTc', cat: 'heart',
-    chapters: ['af', 'malaria', 'depression', 'cap', 'typhoid', 'cpa', 'drtb', 'longqt', 'syncope'],
+    chapters: ['af', 'malaria', 'depression', 'cap', 'typhoid', 'cpa', 'drtb', 'longqt', 'syncope', 'bronchiectasis', 'svt'],
     about: 'Corrects the measured QT for heart rate before giving QT-prolonging drugs (macrolides, quinolones, antimalarials, citalopram, ondansetron).',
     fields: [num('qt', 'Measured QT', { unit: 'ms', min: 200, max: 700 }), num('hr', 'Heart rate', { unit: 'beats/min', min: 30, max: 200 }), SEX],
     compute: function (v) {
@@ -428,7 +428,7 @@
   /* ===== Liver ===== */
   C.push({
     id: 'childpugh', name: 'Child–Pugh score', short: 'Child–Pugh', cat: 'liver',
-    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'gca', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti', 'sebderm'],
+    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'gca', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti', 'sebderm', 'ugib'],
     about: 'Severity of cirrhosis; also used by drug labels for liver dose limits.',
     fields: [BILI, ALB, INR, sel('asc', 'Ascites', [['None', 1], ['Slight (controlled with diuretics)', 2], ['Moderate to severe (or refractory)', 3]]),
       sel('he', 'Hepatic encephalopathy', [['None', 1], ['Grade 1–2 (or controlled with medicine)', 2], ['Grade 3–4 (or refractory)', 3]])],
@@ -615,7 +615,7 @@
     'Moving or speaking so slowly that other people could have noticed, or the opposite: being so fidgety or restless that you have been moving around a lot more than usual', 'Thoughts that you would be better off dead, or of hurting yourself in some way'];
   C.push({
     id: 'phq9', name: 'PHQ-9 (depression severity)', short: 'PHQ-9', cat: 'mind',
-    chapters: ['depression', 'insomnia', 'ibs', 'posttb'],
+    chapters: ['depression', 'insomnia', 'ibs', 'posttb', 'panic'],
     about: 'Nine questions about the last 2 weeks. Grades severity and tracks response; it does not make the diagnosis on its own.',
     fields: [head('Over the last 2 weeks, how often has the patient been bothered by:')].concat(PHQ.map(function (q, i) { return sel('q' + (i + 1), (i + 1) + '. ' + q, FREQ); })),
     compute: function (v) {
@@ -636,7 +636,7 @@
     'Being so restless that it is hard to sit still', 'Becoming easily annoyed or irritable', 'Feeling afraid as if something awful might happen'];
   C.push({
     id: 'gad7', name: 'GAD-7 (anxiety severity)', short: 'GAD-7', cat: 'mind',
-    chapters: ['depression', 'insomnia', 'ibs'],
+    chapters: ['depression', 'insomnia', 'ibs', 'panic'],
     about: 'Seven questions about the last 2 weeks to grade generalised anxiety and track change.',
     fields: [head('Over the last 2 weeks, how often has the patient been bothered by:')].concat(GAD.map(function (q, i) { return sel('g' + (i + 1), (i + 1) + '. ' + q, FREQ); })),
     compute: function (v) {
@@ -941,7 +941,7 @@
 
   C.push({
     id: 'hba1c', name: 'HbA1c units and average glucose', short: 'HbA1c', cat: 'endo',
-    chapters: ['t2dm'],
+    chapters: ['t2dm', 'diabfoot'],
     about: 'Converts HbA1c between % (NGSP) and mmol/mol (IFCC), and shows the estimated average glucose.',
     fields: [sel('au', 'Result is in', [['% (NGSP)', 'p'], ['mmol/mol (IFCC)', 'i']], { def: 'p' }), num('a1c', 'HbA1c', { unit: '', min: 3, max: 200 })],
     compute: function (v) {
@@ -1147,7 +1147,7 @@
     formula: 'Haemoglobin/anaemia 2, age >74 1, bleeding history 2, eGFR <60 1, antiplatelet 1.', source: 'O\'Brien EC et al. The ORBIT bleeding score. Eur Heart J 2015;36:3258–64.',
     examples: [{ in: { o1: 1, o2: 1 }, out: 3, note: "O'Brien 2015: medium" }] });
 
-  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid', 'varicose'],
+  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid', 'varicose', 'diabfoot'],
     about: 'Screens for peripheral artery disease from Doppler systolic pressures. Use the higher arm pressure and the higher ankle pressure of each leg.',
     fields: [num('arm', 'Higher arm systolic pressure', { unit: 'mmHg', min: 50, max: 300 }), num('ank', 'Higher ankle pressure (dorsalis pedis or posterior tibial), this leg', { unit: 'mmHg', min: 0, max: 400 })],
     compute: function (v) { var a = v.ank / v.arm, b = bandOf(this.bands, a);
@@ -1157,7 +1157,7 @@
     formula: 'ABI = ankle systolic pressure ÷ higher brachial systolic pressure.', source: 'Aboyans V et al. Measurement and interpretation of the ankle-brachial index: AHA scientific statement. Circulation 2012;126:2890–909.',
     examples: [{ in: { arm: 140, ank: 112 }, out: '0.80', note: 'Hand calculation: 112 ÷ 140 = 0.80 (PAD)' }] });
 
-  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid'],
+  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid', 'ugib'],
     about: 'Mean arterial pressure, with the shock index if you add the pulse.',
     fields: [num('sbp', 'Systolic BP', { unit: 'mmHg', min: 30, max: 300 }), num('dbp', 'Diastolic BP', { unit: 'mmHg', min: 10, max: 200 }), num('hr', 'Pulse', { unit: 'beats/min', min: 20, max: 250, opt: true })],
     compute: function (v) { var m = (v.sbp + 2 * v.dbp) / 3, b = bandOf(this.bands, m), x = [];
@@ -1295,7 +1295,7 @@
     examples: [{ in: { age: 40, fio2: 21, pao2: 60, paco2: 40 }, out: 40, note: 'Hand calculation: 0.21 × 713 − 50 = 99.7; 99.7 − 60 = 40' }] });
 
   /* ----- Fluids and electrolytes ----- */
-  C.push({ id: 'agap', name: 'Anion gap and acid–base check', short: 'Anion gap', cat: 'fluids', chapters: ['ckd', 't2dm', 'diarrhoea'],
+  C.push({ id: 'agap', name: 'Anion gap and acid–base check', short: 'Anion gap', cat: 'fluids', chapters: ['ckd', 't2dm', 'diarrhoea', 'hyperk', 'hypok'],
     about: 'Anion gap corrected for albumin, delta ratio and the expected PaCO₂ (Winter) for a metabolic acidosis.',
     fields: [NA, num('cl', 'Chloride', { unit: 'mmol/L', min: 50, max: 150 }), num('hco3', 'Bicarbonate', { unit: 'mmol/L', min: 1, max: 60 }), num('alb', 'Albumin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 0.5, max: 7, opt: true }),
       num('pco2', 'PaCO₂', { unit: 'mmHg', alt: [['kPa', 7.50062]], min: 5, max: 200, opt: true })],
@@ -1308,7 +1308,7 @@
     formula: 'AG = Na − (Cl + HCO₃). Corrected AG = AG + 2.5 × (4 − albumin g/dL). Delta ratio = (AG − 12) ÷ (24 − HCO₃). Winter: expected PaCO₂ = 1.5 × HCO₃ + 8 ± 2.', source: 'Kraut JA, Madias NE. Serum anion gap: its uses and limitations. Clin J Am Soc Nephrol 2007;2:162–74. Albert MS, Dell RB, Winters RW. Ann Intern Med 1967;66:312–22.',
     examples: [{ in: { na: 140, cl: 100, hco3: 12, alb: 2, pco2: 26 }, out: '33.0', note: 'Hand calculation: AG 28 + 2.5 × 2 = 33; Winter 26 ± 2' }] });
 
-  C.push({ id: 'osm', name: 'Serum osmolality and osmolal gap', short: 'Osmolality', cat: 'fluids', chapters: ['t2dm'],
+  C.push({ id: 'osm', name: 'Serum osmolality and osmolal gap', short: 'Osmolality', cat: 'fluids', chapters: ['t2dm', 'hypona'],
     about: 'Calculated osmolality, and the gap if a measured value is available (toxic alcohols).',
     fields: [NA, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 3000 }), num('bun', 'BUN', { unit: 'mg/dL', alt: [['urea mmol/L', 2.8], ['urea mg/dL', 1 / 2.14]], min: 1, max: 300 }),
       num('etoh', 'Ethanol', { unit: 'mg/dL', min: 0, max: 1000, opt: true }), num('mo', 'Measured osmolality', { unit: 'mOsm/kg', min: 200, max: 500, opt: true })],
@@ -1319,7 +1319,7 @@
     formula: 'Calculated = 2 × Na + glucose/18 + BUN/2.8 (+ ethanol/3.7), all in mg/dL. Gap = measured − calculated.', source: 'Standard formula (Dorwart & Chalmers 1975; ethanol term per Purssell 2001). ADA hyperglycaemic crises consensus 2024 (HHS above 300–320).',
     examples: [{ in: { na: 140, glu: 180, bun: 14 }, out: 295, note: 'Hand calculation: 280 + 10 + 5 = 295' }] });
 
-  C.push({ id: 'nacorr', name: 'Sodium corrected for glucose', short: 'Corr. Na', cat: 'fluids', chapters: ['t2dm'],
+  C.push({ id: 'nacorr', name: 'Sodium corrected for glucose', short: 'Corr. Na', cat: 'fluids', chapters: ['t2dm', 'hypona'],
     about: 'True sodium in hyperglycaemia (glucose pulls water into the blood and lowers the measured sodium).',
     fields: [NA, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 3000 })],
     compute: function (v) { var d = Math.max(v.glu - 100, 0), k = v.na + 0.016 * d, h = v.na + 0.024 * d, b = bandOf(this.bands, h);
@@ -1348,7 +1348,7 @@
     formula: 'Change in Na = (infusate Na + infusate K − serum Na) ÷ (TBW + 1).', source: 'Adrogué HJ, Madias NE. Hyponatremia. N Engl J Med 2000;342:1581–9.',
     examples: [{ in: { age: 60, sex: 'f', wt: 60, na: 115, fl: 513 }, out: '+12.8', note: 'Adrogué 2000: (513 − 115) ÷ (30 + 1) = 12.8' }] });
 
-  C.push({ id: 'fena', name: 'FENa and FEUrea (acute kidney injury)', short: 'FENa', cat: 'fluids', chapters: ['ckd'],
+  C.push({ id: 'fena', name: 'FENa and FEUrea (acute kidney injury)', short: 'FENa', cat: 'fluids', chapters: ['ckd', 'aki'],
     about: 'Fractional excretion of sodium (and urea if on diuretics) to separate pre-renal AKI from acute tubular injury.',
     fields: [num('pna', 'Serum sodium', { unit: 'mmol/L', min: 100, max: 180 }), num('una', 'Urine sodium', { unit: 'mmol/L', min: 0, max: 300 }), num('pcr', 'Serum creatinine', { unit: 'mg/dL', alt: [['µmol/L', 1 / 88.4]], min: 0.1, max: 25 }),
       num('ucr', 'Urine creatinine', { unit: 'mg/dL', alt: [['µmol/L', 1 / 88.4], ['mmol/L', 11.312]], min: 1, max: 1000 }), num('pur', 'Serum urea or BUN (optional)', { unit: 'mg/dL', min: 1, max: 500, opt: true }), num('uur', 'Urine urea or UUN (same unit)', { unit: 'mg/dL', min: 1, max: 5000, opt: true })],
@@ -1360,7 +1360,7 @@
     examples: [{ in: { pna: 140, una: 10, pcr: 2, ucr: 100 }, out: '0.14%', note: 'Hand calculation: 10 × 2 ÷ (140 × 100) × 100 = 0.14%' }] });
 
   /* ----- Gut and liver ----- */
-  C.push({ id: 'gbs', name: 'Glasgow-Blatchford score (upper GI bleed)', short: 'Blatchford', cat: 'gut', chapters: ['dyspepsia', 'cld', 'gerd'],
+  C.push({ id: 'gbs', name: 'Glasgow-Blatchford score (upper GI bleed)', short: 'Blatchford', cat: 'gut', chapters: ['dyspepsia', 'cld', 'gerd', 'ugib'],
     about: 'Who with an upper GI bleed can be managed as an outpatient, and who needs admission and endoscopy.',
     fields: [SEX, num('bun', 'Urea', { unit: 'mmol/L', alt: [['urea mg/dL', 1 / 6.006], ['BUN mg/dL', 0.357]], min: 0.5, max: 100 }), num('hb', 'Haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }),
       num('sbp', 'Systolic BP', { unit: 'mmHg', min: 40, max: 250 }), yn('hr', 'Pulse 100 or more'), yn('mel', 'Melaena'), yn('syn', 'Syncope', 2), yn('liv', 'Liver disease', 2), yn('hf', 'Heart failure', 2)],
@@ -1371,7 +1371,7 @@
     formula: 'Urea 2–6, Hb 1–6 (sex-specific), SBP 1–3, pulse ≥100 1, melaena 1, syncope 2, liver disease 2, heart failure 2.', source: 'Blatchford O, Murray WR, Blatchford M. A risk score to predict need for treatment for upper-GI haemorrhage. Lancet 2000;356:1318–21. ESGE 2021.',
     examples: [{ in: { sex: 'm', bun: 9, hb: 11, sbp: 105, hr: 1, mel: 1 }, out: 9, note: 'Blatchford 2000: 3 + 3 + 1 + 1 + 1 = 9' }] });
 
-  scored({ id: 'rockall', name: 'Rockall score (pre-endoscopy)', short: 'Rockall', cat: 'gut', chapters: ['dyspepsia', 'cld'], max: 7, ids: ['ra', 'rs', 'rc'],
+  scored({ id: 'rockall', name: 'Rockall score (pre-endoscopy)', short: 'Rockall', cat: 'gut', chapters: ['dyspepsia', 'cld', 'ugib'], max: 7, ids: ['ra', 'rs', 'rc'],
     about: 'Mortality risk after an upper GI bleed, before endoscopy findings are known.',
     fields: [sel('ra', 'Age', [['Under 60', 0], ['60–79', 1], ['80 or older', 2]]), sel('rs', 'Shock', [['None (pulse under 100, SBP 100 or more)', 0], ['Pulse 100 or more, SBP 100 or more', 1], ['SBP below 100', 2]]),
       sel('rc', 'Comorbidity', [['None major', 0], ['Heart failure, ischaemic heart disease or other major illness', 2], ['Kidney failure, liver failure or spread cancer', 3]])],
@@ -1590,7 +1590,7 @@
     formula: '2 or more of 4 criteria.', source: 'Bone RC et al. ACCP/SCCM Consensus Conference. Chest 1992;101:1644–55.',
     examples: [{ in: { s1: 1, s2: 1 }, out: 2, note: 'Bone 1992: met' }] });
 
-  C.push({ id: 'lrinec', name: 'LRINEC (necrotising fasciitis)', short: 'LRINEC', cat: 'infect', chapters: ['cellulitis'],
+  C.push({ id: 'lrinec', name: 'LRINEC (necrotising fasciitis)', short: 'LRINEC', cat: 'infect', chapters: ['cellulitis', 'diabfoot'],
     about: 'Laboratory score that raises suspicion of necrotising soft tissue infection. A low score never overrides clinical signs.',
     fields: [num('crp', 'CRP', { unit: 'mg/L', alt: [['mg/dL', 10]], min: 0, max: 600 }), num('wbc', 'White cells', { unit: '×10⁹/L', min: 0, max: 200 }), num('hb', 'Haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }),
       NA, SCR, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 2000 })],
