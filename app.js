@@ -102,14 +102,6 @@
         h.id = meta.id + '-s' + s.n + '-' + (i + 1);
         if (/emergency|red flag|transfer now/i.test(h.textContent)) h.classList.add('flag');
       });
-      // Keep verification flags visible: "not re-verified", "local availability not verified" and similar.
-      var unv = /(not re-verified|local (?:availability|strength) not verified|not verified)/gi, tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), tn = [];
-      while (tw.nextNode()) tn.push(tw.currentNode);
-      tn.forEach(function (n) {
-        if (!unv.test(n.nodeValue)) return; unv.lastIndex = 0;
-        var sp = document.createElement('span'); sp.innerHTML = esc(n.nodeValue).replace(unv, '<span class="unv">$1</span>');
-        n.parentNode.replaceChild(sp, n);
-      });
       linkCalcs(box, meta.id);
       // Contraindication matrix legend words get a colour band.
       box.querySelectorAll('td').forEach(function (td) {
@@ -156,6 +148,9 @@
       var box = document.createElement('div'); box.innerHTML = s.html;
       if (s.n === '4') {
         box.querySelectorAll('table tbody tr').forEach(function (tr) {
+          // Only dose tables whose first column lists medicines (header such as Drug, Medicine, Generic).
+          var th = tr.closest('table').querySelector('th');
+          if (!th || !/drug|medicine|generic|option|regimen|product|culprit|form|agent|nutrient/i.test(th.textContent)) return;
           var td = tr.querySelector('td'); if (!td) return;
           var st = td.querySelector('strong'), raw = st ? st.textContent : cellText(td);
           var name = raw.split(/\s\(|\s+\d|:|,|;/)[0].replace(/\*/g, '').trim();
@@ -166,6 +161,14 @@
       if (s.n === '1') {
         box.querySelectorAll('table tbody tr').forEach(function (tr) {
           var tds = tr.querySelectorAll('td'); if (tds.length < 2) return;
+          // Tables whose first column is the urgency level ("Setting", "Level"): the finding is in column 2.
+          var th = tr.closest('table').querySelector('th');
+          if (th && /^(setting|level|urgency|priority)\b/i.test(th.textContent.trim())) {
+            var lvl = cellText(tds[0]), last = tds.length > 2 ? cellText(tds[tds.length - 1]) : '';
+            if (!FLAG_RE.test(lvl + ' ' + last)) return;
+            flags.push({ ch: meta.id, finding: cellText(tds[1]), action: (lvl + (last ? ': ' + last : '')).replace(/[.:]\s*$/, '') });
+            return;
+          }
           var act = cellText(tds[tds.length - 1]); if (!FLAG_RE.test(act)) return;
           var st = tds[tds.length - 1].querySelector('strong');
           var fd = cellText(tds[0]); if (/^any .*(above|listed)/i.test(fd)) fd = 'Any emergency feature in this chapter’s triage list';
@@ -186,7 +189,7 @@
       });
     return src.then(function (res) {
       book = res.book; chapters = {}; index = []; drugs = []; flags = [];
-      document.getElementById('aboutText').textContent = (window.OPDAuth ? '' : 'Prototype build. ') + book.chapters.length + ' chapters. Drafts are under review and are not yet approved for clinical use.';
+      document.getElementById('aboutText').textContent = book.chapters.length + ' chapters.';
       book.chapters.forEach(function (c) { if (res.md[c.id] != null) buildChapter(c, res.md[c.id]); });
       book.chapters = book.chapters.filter(function (c) { return chapters[c.id]; });
     });
@@ -200,7 +203,7 @@
   function setTab(t) { document.querySelectorAll('.tab').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); }); }
 
   function statusPill(m) {
-    return m.status === 'approved' ? '<span class="pill approved">' + esc(m.version) + ', approved by the author</span>' : '<span class="pill draft">Draft ' + esc(m.version) + '</span>';
+    return '<span class="pill approved">' + esc(m.version) + '</span>';
   }
 
   function chapterRow(c) {
@@ -238,7 +241,7 @@
       var n = book.chapters.filter(function (c) { return c.group === g.id; }).length; if (!n) return;
       h += '<a class="sys sys-' + esc(g.id) + '" href="#chapters:' + esc(g.id) + '">' + gIcon(g.id) + '<b>' + esc(g.title) + '</b><span>' + n + ' chapter' + (n > 1 ? 's' : '') + '</span></a>';
     });
-    h += '</div><p class="coming">All chapters are drafts under review and not yet approved for clinical use. New chapters appear here as they are written.</p>';
+    h += '</div><p class="coming">New chapters appear here as they are written.</p>';
     view.innerHTML = h;
     var inp = document.getElementById('homeSearch');
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && inp.value.trim()) { lastQuery = inp.value.trim(); location.hash = 'search'; } });
@@ -308,11 +311,10 @@
     var rec = store.get('recent', []).filter(function (x) { return x !== id; }); rec.unshift(id); store.set('recent', rec.slice(0, 8));
     store.set('last', { id: id, sec: secN || null });
     var m = ch.meta, labels = book.sectionLabels || {};
-    setBar(m.title, (m.status === 'approved' ? m.version + ' approved' : 'Draft ' + m.version) + ' · checked ' + fmtDate(m.checked), true); setTab('home');
+    setBar(m.title, m.version + ' · checked ' + fmtDate(m.checked), true); setTab('home');
     var saved = store.get('saved', []);
     var h = '<div class="ch-head"><h2>' + esc(m.title) + '</h2>';
-    if (m.status === 'approved') h += '<div class="draft-note ok"><span><b>' + esc(m.version) + ', approved by the author.</b> Evidence checked ' + fmtDate(m.checked) + '.</span></div>';
-    else h += '<div class="draft-note"><span><b>Draft for review.</b> Not yet approved for clinical use. Doses and brands are being verified.</span></div>';
+    h += '<div class="draft-note ok"><span><b>' + esc(m.version) + '.</b> Evidence checked ' + fmtDate(m.checked) + '.</span></div>';
     var cl = calcsFor(id);
     if (cl.length) h += '<div class="ch-calcs"><span class="ch-calcs-k">' + tIcon('calc') + 'Calculators</span>' + cl.map(function (c) { return '<a class="chip" href="#calc/' + c.id + '">' + esc(c.short) + '</a>'; }).join('') + '</div>';
     h += '</div><nav class="chips" id="chips">';

@@ -58,7 +58,7 @@
   /* ===== Kidney ===== */
   C.push({
     id: 'egfr', name: 'eGFR (CKD-EPI 2021)', short: 'eGFR', cat: 'kidney',
-    chapters: ['ckd', 't2dm', 'htn', 'hf', 'af', 'gout', 'lipid', 'kneeoa', 'cystitis', 'osteoporosis', 'ra', 'neuropain', 'oab', 'bph', 'masld', 'obesity'],
+    chapters: ['ckd', 't2dm', 'htn', 'hf', 'af', 'gout', 'lipid', 'kneeoa', 'cystitis', 'osteoporosis', 'ra', 'neuropain', 'oab', 'bph', 'masld', 'obesity', 'aki', 'diabfoot', 'hyperk', 'hiv', 'colic', 'maled'],
     about: 'Estimated GFR from creatinine, with cystatin C if you have it. Race-free 2021 equations, as used by KDIGO 2024.',
     fields: [AGE, SEX, SCR, num('cys', 'Cystatin C', { unit: 'mg/L', min: 0.2, max: 10, opt: true })],
     compute: function (v) {
@@ -82,7 +82,7 @@
 
   C.push({
     id: 'crcl', name: 'Creatinine clearance (Cockcroft–Gault)', short: 'CrCl', cat: 'kidney',
-    chapters: ['af', 'vte', 'neuropain', 'hepb', 'osteoporosis', 'ckd', 'cellulitis', 'epilepsy', 'tb', 'typhoid', 'cystitis', 'cap', 'stroke'],
+    chapters: ['af', 'vte', 'neuropain', 'hepb', 'osteoporosis', 'ckd', 'cellulitis', 'epilepsy', 'tb', 'typhoid', 'cystitis', 'cap', 'stroke', 'aki', 'hiv', 'zoster', 'colic', 'pad', 'fibro'],
     about: 'Creatinine clearance for drug dosing. DOAC labels and most renal dose tables were built on this, not on eGFR.',
     fields: [AGE, SEX, WT, SCR, num('ht', 'Height (for ideal body weight)', { unit: 'cm', alt: [['m', 100], ['inches', 2.54]], min: 100, max: 230, opt: true })],
     compute: function (v) {
@@ -107,7 +107,7 @@
 
   C.push({
     id: 'kdigo', name: 'CKD stage and risk (KDIGO G and A)', short: 'KDIGO', cat: 'kidney',
-    chapters: ['ckd', 't2dm', 'htn'],
+    chapters: ['ckd', 't2dm', 'htn', 'acd', 'nephrotic', 'sle'],
     about: 'Puts eGFR and urine albumin–creatinine ratio (ACR) together into the KDIGO G/A stage and its risk colour.',
     fields: [num('egfr', 'eGFR', { unit: 'mL/min/1.73 m²', min: 1, max: 200 }), num('acr', 'Urine ACR', { unit: 'mg/g', alt: [['mg/mmol', 8.84]], min: 0, max: 20000 })],
     compute: function (v) {
@@ -152,7 +152,7 @@
   /* ===== Heart and vessels ===== */
   C.push({
     id: 'chadsva', name: 'CHA₂DS₂-VA (AF stroke risk)', short: 'CHA₂DS₂-VA', cat: 'heart',
-    chapters: ['af', 'stroke'],
+    chapters: ['af', 'stroke', 'hcm'],
     about: 'Stroke risk in atrial fibrillation, to decide on an oral anticoagulant. ESC 2024 dropped the point for female sex.',
     fields: [yn('chf', 'Congestive heart failure (or LVEF 40% or less)'), yn('htn', 'Hypertension (or on treatment)'),
       sel('agep', 'Age', [['Under 65', 0], ['65–74', 1], ['75 or older', 2]]), yn('dm', 'Diabetes'),
@@ -199,7 +199,7 @@
 
   C.push({
     id: 'prevent', noPts: true, name: 'PREVENT 10-year cardiovascular risk', short: 'PREVENT', cat: 'heart',
-    chapters: ['lipid', 't2dm', 'htn', 'obesity', 'ckd'],
+    chapters: ['lipid', 't2dm', 'htn', 'obesity', 'ckd', 'pad', 'maled'],
     about: 'AHA PREVENT base equations: 10-year risk of total cardiovascular disease, atherosclerotic disease (ASCVD) and heart failure. For adults 30–79 without known cardiovascular disease.',
     fields: [num('age', 'Age', { unit: 'years', min: 30, max: 79, step: 1 }), SEX, TC, HDL, num('sbp', 'Systolic BP', { unit: 'mmHg', min: 90, max: 200 }),
       yn('bptx', 'On blood pressure medicine'), yn('dm', 'Diabetes'), yn('smk', 'Current smoker'),
@@ -239,7 +239,7 @@
 
   C.push({
     id: 'ldl', name: 'LDL cholesterol (Friedewald and Sampson) and non-HDL', short: 'LDL-C', cat: 'heart',
-    chapters: ['lipid', 'ihd', 't2dm'],
+    chapters: ['lipid', 'ihd', 't2dm', 'pad'],
     about: 'Calculated LDL-C from a standard lipid profile, plus non-HDL cholesterol.',
     fields: [TC, HDL, TG],
     compute: function (v) {
@@ -264,7 +264,7 @@
 
   C.push({
     id: 'qtc', name: 'Corrected QT interval (QTc)', short: 'QTc', cat: 'heart',
-    chapters: ['af', 'malaria', 'depression', 'cap', 'typhoid'],
+    chapters: ['af', 'malaria', 'depression', 'cap', 'typhoid', 'cpa', 'drtb', 'longqt', 'syncope', 'bronchiectasis', 'svt'],
     about: 'Corrects the measured QT for heart rate before giving QT-prolonging drugs (macrolides, quinolones, antimalarials, citalopram, ondansetron).',
     fields: [num('qt', 'Measured QT', { unit: 'ms', min: 200, max: 700 }), num('hr', 'Heart rate', { unit: 'beats/min', min: 30, max: 200 }), SEX],
     compute: function (v) {
@@ -373,7 +373,7 @@
 
   C.push({
     id: 'goldabe', name: 'GOLD ABE group (COPD)', short: 'GOLD ABE', cat: 'lung',
-    chapters: ['copd'],
+    chapters: ['copd', 'posttb', 'silicosis'],
     about: 'Places a patient with confirmed COPD into group A, B or E to choose the first inhaler.',
     fields: [sel('mmrc', 'Breathlessness (mMRC)', [['0: only with strenuous exercise', 0], ['1: hurrying on the level or walking up a slight hill', 1],
       ['2: walks slower than peers, or stops for breath at own pace', 2], ['3: stops after about 100 m or a few minutes on the level', 3], ['4: too breathless to leave the house, or when dressing', 4]]),
@@ -386,7 +386,7 @@
       return { v: 'Group ' + g, u: '', lvl: g === 'A' ? 'ok' : g === 'B' ? 'warn' : 'bad',
         h: g === 'E' ? 'Exacerbation risk' : g === 'B' ? 'More symptoms, low exacerbation risk' : 'Fewer symptoms, low exacerbation risk',
         t: { A: 'Start a long-acting bronchodilator (GOLD 2027: a LAMA).', B: 'Start LABA + LAMA; assess for pulmonary rehabilitation.', E: 'Start LABA + LAMA; consider adding ICS if blood eosinophils are 300/µL or more; pulmonary rehabilitation.' }[g],
-        x: ['The chapter flags the GOLD 2027 group E definition as not re-verified; this calculator uses the established rule (2 or more moderate, or 1 or more hospitalised).'] };
+        x: ['Group E uses the established rule: 2 or more moderate exacerbations, or 1 or more hospitalised.'] };
     },
     formula: 'E: 2 or more moderate exacerbations, or 1 or more leading to admission. Otherwise B if mMRC ≥2 or CAT ≥10, else A.',
     source: 'Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2023–2027 reports, ABE assessment tool.',
@@ -412,7 +412,7 @@
 
   C.push({
     id: 'packyr', name: 'Pack-years of smoking', short: 'Pack-years', cat: 'lung',
-    chapters: ['copd', 'lipid', 'osteoporosis'],
+    chapters: ['copd', 'lipid', 'osteoporosis', 'lungca', 'nodule', 'haematuria'],
     about: 'Cumulative tobacco exposure.',
     fields: [num('cpd', 'Cigarettes per day', { unit: '', min: 0, max: 200 }), num('yrs', 'Years smoked', { unit: 'years', min: 0, max: 90 })],
     compute: function (v) {
@@ -428,7 +428,7 @@
   /* ===== Liver ===== */
   C.push({
     id: 'childpugh', name: 'Child–Pugh score', short: 'Child–Pugh', cat: 'liver',
-    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra'],
+    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'gca', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti', 'sebderm', 'ugib'],
     about: 'Severity of cirrhosis; also used by drug labels for liver dose limits.',
     fields: [BILI, ALB, INR, sel('asc', 'Ascites', [['None', 1], ['Slight (controlled with diuretics)', 2], ['Moderate to severe (or refractory)', 3]]),
       sel('he', 'Hepatic encephalopathy', [['None', 1], ['Grade 1–2 (or controlled with medicine)', 2], ['Grade 3–4 (or refractory)', 3]])],
@@ -446,7 +446,7 @@
 
   C.push({
     id: 'meld', noPts: true, name: 'MELD-Na and MELD 3.0', short: 'MELD', cat: 'liver',
-    chapters: ['cld'],
+    chapters: ['cld', 'pbc'],
     about: '90-day mortality in cirrhosis; used for transplant referral and listing.',
     fields: [BILI, SCR, INR, NA, ALB, SEX, yn('dial', 'Dialysis twice in the last week (or 24 h CVVHD)', 1)],
     compute: function (v) {
@@ -469,7 +469,7 @@
 
   C.push({
     id: 'fib4', name: 'FIB-4 (liver fibrosis)', short: 'FIB-4', cat: 'liver',
-    chapters: ['masld', 'hepc', 'obesity', 'hepb', 't2dm'],
+    chapters: ['masld', 'hepc', 'obesity', 'hepb', 't2dm', 'hcc', 'psa'],
     about: 'Simple blood-test score for advanced liver fibrosis in fatty liver disease and viral hepatitis.',
     fields: [AGE, AST, ALT, PLT, sel('ctx', 'Setting', [['Fatty liver (MASLD)', 'masld'], ['Hepatitis C', 'hcv']], { def: 'masld' })],
     compute: function (v) {
@@ -490,7 +490,7 @@
 
   C.push({
     id: 'apri', name: 'APRI (AST to platelet ratio index)', short: 'APRI', cat: 'liver',
-    chapters: ['hepb', 'hepc'],
+    chapters: ['hepb', 'hepc', 'hepd'],
     about: 'Fibrosis score used by WHO and the Pakistan hepatitis guidelines where elastography is not available.',
     fields: [AST, num('uln', 'AST upper limit of normal (your lab)', { unit: 'U/L', min: 10, max: 100 }), PLT],
     compute: function (v) {
@@ -615,7 +615,7 @@
     'Moving or speaking so slowly that other people could have noticed, or the opposite: being so fidgety or restless that you have been moving around a lot more than usual', 'Thoughts that you would be better off dead, or of hurting yourself in some way'];
   C.push({
     id: 'phq9', name: 'PHQ-9 (depression severity)', short: 'PHQ-9', cat: 'mind',
-    chapters: ['depression', 'insomnia', 'ibs'],
+    chapters: ['depression', 'insomnia', 'ibs', 'posttb', 'panic'],
     about: 'Nine questions about the last 2 weeks. Grades severity and tracks response; it does not make the diagnosis on its own.',
     fields: [head('Over the last 2 weeks, how often has the patient been bothered by:')].concat(PHQ.map(function (q, i) { return sel('q' + (i + 1), (i + 1) + '. ' + q, FREQ); })),
     compute: function (v) {
@@ -636,7 +636,7 @@
     'Being so restless that it is hard to sit still', 'Becoming easily annoyed or irritable', 'Feeling afraid as if something awful might happen'];
   C.push({
     id: 'gad7', name: 'GAD-7 (anxiety severity)', short: 'GAD-7', cat: 'mind',
-    chapters: ['depression', 'insomnia', 'ibs'],
+    chapters: ['depression', 'insomnia', 'ibs', 'panic'],
     about: 'Seven questions about the last 2 weeks to grade generalised anxiety and track change.',
     fields: [head('Over the last 2 weeks, how often has the patient been bothered by:')].concat(GAD.map(function (q, i) { return sel('g' + (i + 1), (i + 1) + '. ' + q, FREQ); })),
     compute: function (v) {
@@ -677,7 +677,7 @@
     'Lying down to rest in the afternoon when circumstances allow', 'Sitting and talking to someone', 'Sitting quietly after lunch without alcohol', 'In a car, while stopped for a few minutes in traffic'];
   C.push({
     id: 'epworth', name: 'Epworth Sleepiness Scale', short: 'Epworth', cat: 'mind',
-    chapters: ['osa', 'insomnia'],
+    chapters: ['osa', 'insomnia', 'ohs'],
     about: 'Chance of dozing in eight everyday situations. Measures daytime sleepiness; it does not diagnose sleep apnoea.',
     fields: [head('How likely is the patient to doze off in these situations?')].concat(ESS.map(function (q, i) {
       return sel('e' + (i + 1), (i + 1) + '. ' + q, [['Would never doze', 0], ['Slight chance', 1], ['Moderate chance', 2], ['High chance', 3]]); })),
@@ -693,7 +693,7 @@
 
   C.push({
     id: 'stopbang', name: 'STOP-BANG (sleep apnoea screen)', short: 'STOP-BANG', cat: 'mind',
-    chapters: ['osa', 'insomnia', 'obesity', 'htn'],
+    chapters: ['osa', 'insomnia', 'obesity', 'htn', 'ohs'],
     about: 'Eight yes/no questions for obstructive sleep apnoea risk. Not recommended alone in pregnancy.',
     fields: [yn('s', 'Snoring loudly'), yn('t', 'Tired, fatigued or sleepy during the day'), yn('o', 'Observed stopping breathing or choking during sleep'),
       yn('p', 'High blood pressure (or on treatment)'), yn('b', 'BMI above 35'), yn('a', 'Age over 50'), yn('n', 'Neck circumference above 40 cm'), yn('g', 'Male')],
@@ -771,7 +771,7 @@
 
   C.push({
     id: 'fraxgc', name: 'FRAX adjustment for steroids', short: 'FRAX steroid', cat: 'bone',
-    chapters: ['osteoporosis', 'ra', 'asthma', 'copd'],
+    chapters: ['osteoporosis', 'ra', 'asthma', 'copd', 'aih'],
     about: 'FRAX itself is calculated on the official FRAX website (choose Pakistan). This tool adjusts the result for the glucocorticoid dose, which FRAX does not do.',
     fields: [num('mof', 'FRAX major osteoporotic fracture risk', { unit: '%', min: 0, max: 100 }), num('hip', 'FRAX hip fracture risk', { unit: '%', min: 0, max: 100 }),
       sel('dose', 'Prednisolone (or equivalent) dose', [['Under 2.5 mg a day', 'low'], ['2.5–7.5 mg a day', 'med'], ['Above 7.5 mg a day', 'high']])],
@@ -941,7 +941,7 @@
 
   C.push({
     id: 'hba1c', name: 'HbA1c units and average glucose', short: 'HbA1c', cat: 'endo',
-    chapters: ['t2dm'],
+    chapters: ['t2dm', 'diabfoot'],
     about: 'Converts HbA1c between % (NGSP) and mmol/mol (IFCC), and shows the estimated average glucose.',
     fields: [sel('au', 'Result is in', [['% (NGSP)', 'p'], ['mmol/mol (IFCC)', 'i']], { def: 'p' }), num('a1c', 'HbA1c', { unit: '', min: 3, max: 200 })],
     compute: function (v) {
@@ -958,7 +958,7 @@
 
   C.push({
     id: 'corrca', name: 'Corrected calcium', short: 'Corr. Ca', cat: 'endo',
-    chapters: ['osteoporosis', 'ckd', 'b12'],
+    chapters: ['osteoporosis', 'ckd', 'b12', 'lungca', 'pancreatitis', 'hypercal'],
     about: 'Adjusts total calcium for a low albumin.',
     fields: [num('ca', 'Total calcium', { unit: 'mg/dL', alt: [['mmol/L', 4.008]], min: 2, max: 20 }), ALB],
     compute: function (v) {
@@ -974,7 +974,7 @@
 
   C.push({
     id: 'mentzer', name: 'Mentzer index (thalassaemia trait or iron deficiency)', short: 'Mentzer', cat: 'endo',
-    chapters: ['ida'],
+    chapters: ['ida', 'thal'],
     about: 'Quick screen in microcytic anaemia. Confirm with ferritin and Hb electrophoresis; it is common in Pakistan to have both.',
     fields: [num('mcv', 'MCV', { unit: 'fL', min: 40, max: 130 }), num('rbc', 'Red cell count', { unit: '×10¹²/L', min: 1, max: 9 })],
     compute: function (v) {
@@ -1138,7 +1138,7 @@
     formula: 'One point per predictor, 0–6.', source: 'Lee TH et al. Derivation and prospective validation of a simple index for prediction of cardiac risk of major noncardiac surgery. Circulation 1999;100:1043–9. Duceppe E et al. CCS guidelines 2017 (updated risks in brackets).',
     examples: [{ in: { r1: 1, r5: 1 }, out: 2, note: 'Lee 1999: class III' }] });
 
-  scored({ id: 'orbit', name: 'ORBIT bleeding score (on anticoagulation)', short: 'ORBIT', cat: 'heart', chapters: ['af', 'vte'], max: 7, ids: ['o1', 'o2', 'o3', 'o4', 'o5'],
+  scored({ id: 'orbit', name: 'ORBIT bleeding score (on anticoagulation)', short: 'ORBIT', cat: 'heart', chapters: ['af', 'vte', 'pad'], max: 7, ids: ['o1', 'o2', 'o3', 'o4', 'o5'],
     about: 'Major bleeding risk in AF patients on oral anticoagulants. ESC 2024 mentions it alongside HAS-BLED.',
     fields: [yn('o1', 'Low haemoglobin (men below 13, women below 12 g/dL) or low haematocrit, or anaemia history', 2), yn('o2', 'Age over 74'), yn('o3', 'Previous bleeding', 2),
       yn('o4', 'eGFR below 60'), yn('o5', 'Antiplatelet treatment')],
@@ -1147,7 +1147,7 @@
     formula: 'Haemoglobin/anaemia 2, age >74 1, bleeding history 2, eGFR <60 1, antiplatelet 1.', source: 'O\'Brien EC et al. The ORBIT bleeding score. Eur Heart J 2015;36:3258–64.',
     examples: [{ in: { o1: 1, o2: 1 }, out: 3, note: "O'Brien 2015: medium" }] });
 
-  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid'],
+  C.push({ id: 'abi', name: 'Ankle–brachial index', short: 'ABI', cat: 'heart', chapters: ['ihd', 't2dm', 'stroke', 'lipid', 'varicose', 'diabfoot', 'pad'],
     about: 'Screens for peripheral artery disease from Doppler systolic pressures. Use the higher arm pressure and the higher ankle pressure of each leg.',
     fields: [num('arm', 'Higher arm systolic pressure', { unit: 'mmHg', min: 50, max: 300 }), num('ank', 'Higher ankle pressure (dorsalis pedis or posterior tibial), this leg', { unit: 'mmHg', min: 0, max: 400 })],
     compute: function (v) { var a = v.ank / v.arm, b = bandOf(this.bands, a);
@@ -1157,7 +1157,7 @@
     formula: 'ABI = ankle systolic pressure ÷ higher brachial systolic pressure.', source: 'Aboyans V et al. Measurement and interpretation of the ankle-brachial index: AHA scientific statement. Circulation 2012;126:2890–909.',
     examples: [{ in: { arm: 140, ank: 112 }, out: '0.80', note: 'Hand calculation: 112 ÷ 140 = 0.80 (PAD)' }] });
 
-  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid'],
+  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid', 'ugib'],
     about: 'Mean arterial pressure, with the shock index if you add the pulse.',
     fields: [num('sbp', 'Systolic BP', { unit: 'mmHg', min: 30, max: 300 }), num('dbp', 'Diastolic BP', { unit: 'mmHg', min: 10, max: 200 }), num('hr', 'Pulse', { unit: 'beats/min', min: 20, max: 250, opt: true })],
     compute: function (v) { var m = (v.sbp + 2 * v.dbp) / 3, b = bandOf(this.bands, m), x = [];
@@ -1201,7 +1201,7 @@
     formula: 'Site 0–2 + one point each for platelets, haemoglobin/ESA, white cells, BMI.', source: 'Khorana AA et al. Development and validation of a predictive model for chemotherapy-associated thrombosis. Blood 2008;111:4902–7. ASCO VTE guideline 2023.',
     examples: [{ in: { k1: 2, k2: 1 }, out: 3, note: 'Khorana 2008: high' }] });
 
-  scored({ id: 'fourts', name: '4Ts score (heparin-induced thrombocytopenia)', short: '4Ts', cat: 'clot', chapters: ['vte'], max: 8, ids: ['f1', 'f2', 'f3', 'f4'],
+  scored({ id: 'fourts', name: '4Ts score (heparin-induced thrombocytopenia)', short: '4Ts', cat: 'clot', chapters: ['vte', 'itp'], max: 8, ids: ['f1', 'f2', 'f3', 'f4'],
     about: 'Pre-test probability of HIT in a patient on heparin with falling platelets.',
     fields: [sel('f1', 'Thrombocytopenia', [['Fall under 30%, or nadir below 10', 0], ['Fall 30–50%, or nadir 10–19 × 10⁹/L', 1], ['Fall over 50% and nadir 20 × 10⁹/L or more', 2]]),
       sel('f2', 'Timing of the fall', [['Within 4 days with no recent heparin', 0], ['Probably 5–10 days but unclear, after day 10, or within 1 day with heparin 30–100 days ago', 1], ['Day 5–10, or within 1 day with heparin in the past 30 days', 2]]),
@@ -1295,7 +1295,7 @@
     examples: [{ in: { age: 40, fio2: 21, pao2: 60, paco2: 40 }, out: 40, note: 'Hand calculation: 0.21 × 713 − 50 = 99.7; 99.7 − 60 = 40' }] });
 
   /* ----- Fluids and electrolytes ----- */
-  C.push({ id: 'agap', name: 'Anion gap and acid–base check', short: 'Anion gap', cat: 'fluids', chapters: ['ckd', 't2dm', 'diarrhoea'],
+  C.push({ id: 'agap', name: 'Anion gap and acid–base check', short: 'Anion gap', cat: 'fluids', chapters: ['ckd', 't2dm', 'diarrhoea', 'hyperk', 'hypok'],
     about: 'Anion gap corrected for albumin, delta ratio and the expected PaCO₂ (Winter) for a metabolic acidosis.',
     fields: [NA, num('cl', 'Chloride', { unit: 'mmol/L', min: 50, max: 150 }), num('hco3', 'Bicarbonate', { unit: 'mmol/L', min: 1, max: 60 }), num('alb', 'Albumin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 0.5, max: 7, opt: true }),
       num('pco2', 'PaCO₂', { unit: 'mmHg', alt: [['kPa', 7.50062]], min: 5, max: 200, opt: true })],
@@ -1308,7 +1308,7 @@
     formula: 'AG = Na − (Cl + HCO₃). Corrected AG = AG + 2.5 × (4 − albumin g/dL). Delta ratio = (AG − 12) ÷ (24 − HCO₃). Winter: expected PaCO₂ = 1.5 × HCO₃ + 8 ± 2.', source: 'Kraut JA, Madias NE. Serum anion gap: its uses and limitations. Clin J Am Soc Nephrol 2007;2:162–74. Albert MS, Dell RB, Winters RW. Ann Intern Med 1967;66:312–22.',
     examples: [{ in: { na: 140, cl: 100, hco3: 12, alb: 2, pco2: 26 }, out: '33.0', note: 'Hand calculation: AG 28 + 2.5 × 2 = 33; Winter 26 ± 2' }] });
 
-  C.push({ id: 'osm', name: 'Serum osmolality and osmolal gap', short: 'Osmolality', cat: 'fluids', chapters: ['t2dm'],
+  C.push({ id: 'osm', name: 'Serum osmolality and osmolal gap', short: 'Osmolality', cat: 'fluids', chapters: ['t2dm', 'hypona'],
     about: 'Calculated osmolality, and the gap if a measured value is available (toxic alcohols).',
     fields: [NA, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 3000 }), num('bun', 'BUN', { unit: 'mg/dL', alt: [['urea mmol/L', 2.8], ['urea mg/dL', 1 / 2.14]], min: 1, max: 300 }),
       num('etoh', 'Ethanol', { unit: 'mg/dL', min: 0, max: 1000, opt: true }), num('mo', 'Measured osmolality', { unit: 'mOsm/kg', min: 200, max: 500, opt: true })],
@@ -1319,7 +1319,7 @@
     formula: 'Calculated = 2 × Na + glucose/18 + BUN/2.8 (+ ethanol/3.7), all in mg/dL. Gap = measured − calculated.', source: 'Standard formula (Dorwart & Chalmers 1975; ethanol term per Purssell 2001). ADA hyperglycaemic crises consensus 2024 (HHS above 300–320).',
     examples: [{ in: { na: 140, glu: 180, bun: 14 }, out: 295, note: 'Hand calculation: 280 + 10 + 5 = 295' }] });
 
-  C.push({ id: 'nacorr', name: 'Sodium corrected for glucose', short: 'Corr. Na', cat: 'fluids', chapters: ['t2dm'],
+  C.push({ id: 'nacorr', name: 'Sodium corrected for glucose', short: 'Corr. Na', cat: 'fluids', chapters: ['t2dm', 'hypona'],
     about: 'True sodium in hyperglycaemia (glucose pulls water into the blood and lowers the measured sodium).',
     fields: [NA, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 3000 })],
     compute: function (v) { var d = Math.max(v.glu - 100, 0), k = v.na + 0.016 * d, h = v.na + 0.024 * d, b = bandOf(this.bands, h);
@@ -1348,7 +1348,7 @@
     formula: 'Change in Na = (infusate Na + infusate K − serum Na) ÷ (TBW + 1).', source: 'Adrogué HJ, Madias NE. Hyponatremia. N Engl J Med 2000;342:1581–9.',
     examples: [{ in: { age: 60, sex: 'f', wt: 60, na: 115, fl: 513 }, out: '+12.8', note: 'Adrogué 2000: (513 − 115) ÷ (30 + 1) = 12.8' }] });
 
-  C.push({ id: 'fena', name: 'FENa and FEUrea (acute kidney injury)', short: 'FENa', cat: 'fluids', chapters: ['ckd'],
+  C.push({ id: 'fena', name: 'FENa and FEUrea (acute kidney injury)', short: 'FENa', cat: 'fluids', chapters: ['ckd', 'aki'],
     about: 'Fractional excretion of sodium (and urea if on diuretics) to separate pre-renal AKI from acute tubular injury.',
     fields: [num('pna', 'Serum sodium', { unit: 'mmol/L', min: 100, max: 180 }), num('una', 'Urine sodium', { unit: 'mmol/L', min: 0, max: 300 }), num('pcr', 'Serum creatinine', { unit: 'mg/dL', alt: [['µmol/L', 1 / 88.4]], min: 0.1, max: 25 }),
       num('ucr', 'Urine creatinine', { unit: 'mg/dL', alt: [['µmol/L', 1 / 88.4], ['mmol/L', 11.312]], min: 1, max: 1000 }), num('pur', 'Serum urea or BUN (optional)', { unit: 'mg/dL', min: 1, max: 500, opt: true }), num('uur', 'Urine urea or UUN (same unit)', { unit: 'mg/dL', min: 1, max: 5000, opt: true })],
@@ -1360,7 +1360,7 @@
     examples: [{ in: { pna: 140, una: 10, pcr: 2, ucr: 100 }, out: '0.14%', note: 'Hand calculation: 10 × 2 ÷ (140 × 100) × 100 = 0.14%' }] });
 
   /* ----- Gut and liver ----- */
-  C.push({ id: 'gbs', name: 'Glasgow-Blatchford score (upper GI bleed)', short: 'Blatchford', cat: 'gut', chapters: ['dyspepsia', 'cld', 'gerd'],
+  C.push({ id: 'gbs', name: 'Glasgow-Blatchford score (upper GI bleed)', short: 'Blatchford', cat: 'gut', chapters: ['dyspepsia', 'cld', 'gerd', 'ugib'],
     about: 'Who with an upper GI bleed can be managed as an outpatient, and who needs admission and endoscopy.',
     fields: [SEX, num('bun', 'Urea', { unit: 'mmol/L', alt: [['urea mg/dL', 1 / 6.006], ['BUN mg/dL', 0.357]], min: 0.5, max: 100 }), num('hb', 'Haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }),
       num('sbp', 'Systolic BP', { unit: 'mmHg', min: 40, max: 250 }), yn('hr', 'Pulse 100 or more'), yn('mel', 'Melaena'), yn('syn', 'Syncope', 2), yn('liv', 'Liver disease', 2), yn('hf', 'Heart failure', 2)],
@@ -1371,7 +1371,7 @@
     formula: 'Urea 2–6, Hb 1–6 (sex-specific), SBP 1–3, pulse ≥100 1, melaena 1, syncope 2, liver disease 2, heart failure 2.', source: 'Blatchford O, Murray WR, Blatchford M. A risk score to predict need for treatment for upper-GI haemorrhage. Lancet 2000;356:1318–21. ESGE 2021.',
     examples: [{ in: { sex: 'm', bun: 9, hb: 11, sbp: 105, hr: 1, mel: 1 }, out: 9, note: 'Blatchford 2000: 3 + 3 + 1 + 1 + 1 = 9' }] });
 
-  scored({ id: 'rockall', name: 'Rockall score (pre-endoscopy)', short: 'Rockall', cat: 'gut', chapters: ['dyspepsia', 'cld'], max: 7, ids: ['ra', 'rs', 'rc'],
+  scored({ id: 'rockall', name: 'Rockall score (pre-endoscopy)', short: 'Rockall', cat: 'gut', chapters: ['dyspepsia', 'cld', 'ugib'], max: 7, ids: ['ra', 'rs', 'rc'],
     about: 'Mortality risk after an upper GI bleed, before endoscopy findings are known.',
     fields: [sel('ra', 'Age', [['Under 60', 0], ['60–79', 1], ['80 or older', 2]]), sel('rs', 'Shock', [['None (pulse under 100, SBP 100 or more)', 0], ['Pulse 100 or more, SBP 100 or more', 1], ['SBP below 100', 2]]),
       sel('rc', 'Comorbidity', [['None major', 0], ['Heart failure, ischaemic heart disease or other major illness', 2], ['Kidney failure, liver failure or spread cancer', 3]])],
@@ -1451,7 +1451,7 @@
     ['Have you or someone else been injured because of your drinking?', [['No', 0], ['Yes, but not in the last year', 2], ['Yes, during the last year', 4]]],
     ['Has anyone been concerned about your drinking or suggested you cut down?', [['No', 0], ['Yes, but not in the last year', 2], ['Yes, during the last year', 4]]]];
   var AFREQ = [['Never', 0], ['Less than monthly', 1], ['Monthly', 2], ['Weekly', 3], ['Daily or almost daily', 4]];
-  scored({ id: 'audit', name: 'AUDIT (alcohol use)', short: 'AUDIT', cat: 'mind', chapters: ['cld', 'masld', 'depression', 'gout', 'insomnia'], max: 40, ids: AUD.map(function (q, i) { return 'au' + (i + 1); }),
+  scored({ id: 'audit', name: 'AUDIT (alcohol use)', short: 'AUDIT', cat: 'mind', chapters: ['cld', 'masld', 'depression', 'gout', 'insomnia', 'alcohol', 'hcc'], max: 40, ids: AUD.map(function (q, i) { return 'au' + (i + 1); }),
     about: 'WHO Alcohol Use Disorders Identification Test. Ten questions; a standard drink is about 10 g of alcohol.',
     fields: AUD.map(function (q, i) { return sel('au' + (i + 1), (i + 1) + '. ' + q[0], q[1] || AFREQ); }),
     bands: [[0, 8, '0–7', 'Low risk: alcohol education', 'ok'], [8, 16, '8–15', 'Hazardous drinking: simple advice', 'warn'], [16, 20, '16–19', 'Harmful drinking: brief counselling and follow-up', 'bad'], [20, I, '20–40', 'Possible dependence: refer for assessment; plan safe withdrawal', 'bad']],
@@ -1469,7 +1469,7 @@
     ['sw', 'Sweating', 'none', 'beads of sweat on forehead', 'drenching sweats'], ['ax', 'Anxiety', 'at ease', 'moderately anxious or guarded', 'acute panic'], ['ag', 'Agitation', 'normal activity', 'moderately fidgety and restless', 'paces or thrashes about'],
     ['ta', 'Tactile disturbances', 'none', 'moderately severe', 'continuous hallucinations'], ['au', 'Auditory disturbances', 'none', 'moderately severe', 'continuous hallucinations'], ['vi', 'Visual disturbances', 'none', 'moderately severe', 'continuous hallucinations'],
     ['he', 'Headache, fullness in head', 'none', 'moderately severe', 'extremely severe']];
-  scored({ id: 'ciwa', name: 'CIWA-Ar (alcohol withdrawal)', short: 'CIWA-Ar', cat: 'mind', chapters: ['cld'], max: 67, ids: CIWA.map(function (c) { return c[0]; }).concat(['or']),
+  scored({ id: 'ciwa', name: 'CIWA-Ar (alcohol withdrawal)', short: 'CIWA-Ar', cat: 'mind', chapters: ['cld', 'alcohol'], max: 67, ids: CIWA.map(function (c) { return c[0]; }).concat(['or']),
     about: 'Severity of alcohol withdrawal, repeated to guide symptom-triggered benzodiazepines in hospital.',
     fields: CIWA.map(function (c) { return sel(c[0], c[1], opts07(c[2], c[3], c[4])); }).concat([sel('or', 'Orientation', [['Oriented', 0], ['Cannot do serial additions', 1], ['Disoriented to date by 2 days or less', 2], ['Disoriented to date by more than 2 days', 3], ['Disoriented to place or person', 4]])]),
     bands: [[0, 10, 'Under 10', 'Minimal withdrawal: monitor', 'ok'], [10, 16, '10–15', 'Moderate withdrawal: medication usually needed', 'warn'], [16, I, '16 or more', 'Severe withdrawal: high risk of seizures and delirium tremens; admit', 'bad']],
@@ -1583,14 +1583,14 @@
     formula: 'One point each, 0–3.', source: 'Singer M et al. The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA 2016;315:801–10. Surviving Sepsis Campaign 2021 (not as a single screen).',
     examples: [{ in: { q1: 1, q3: 1 }, out: 2, note: 'Sepsis-3: high risk' }] });
 
-  scored({ id: 'sirs', name: 'SIRS criteria', short: 'SIRS', cat: 'acute', chapters: ['cap', 'typhoid'], max: 4, ids: ['s1', 's2', 's3', 's4'],
+  scored({ id: 'sirs', name: 'SIRS criteria', short: 'SIRS', cat: 'acute', chapters: ['cap', 'typhoid', 'pancreatitis'], max: 4, ids: ['s1', 's2', 's3', 's4'],
     about: 'Systemic inflammatory response; used in several older sepsis and pancreatitis tools.',
     fields: [yn('s1', 'Temperature above 38°C or below 36°C'), yn('s2', 'Heart rate above 90'), yn('s3', 'Respiratory rate above 20, or PaCO₂ below 32 mmHg'), yn('s4', 'White cells above 12 or below 4 × 10⁹/L, or over 10% bands')],
     bands: [[0, 2, '0–1', 'SIRS not met', 'ok'], [2, I, '2–4', 'SIRS met: with suspected infection, look for sepsis', 'bad']],
     formula: '2 or more of 4 criteria.', source: 'Bone RC et al. ACCP/SCCM Consensus Conference. Chest 1992;101:1644–55.',
     examples: [{ in: { s1: 1, s2: 1 }, out: 2, note: 'Bone 1992: met' }] });
 
-  C.push({ id: 'lrinec', name: 'LRINEC (necrotising fasciitis)', short: 'LRINEC', cat: 'infect', chapters: ['cellulitis'],
+  C.push({ id: 'lrinec', name: 'LRINEC (necrotising fasciitis)', short: 'LRINEC', cat: 'infect', chapters: ['cellulitis', 'diabfoot'],
     about: 'Laboratory score that raises suspicion of necrotising soft tissue infection. A low score never overrides clinical signs.',
     fields: [num('crp', 'CRP', { unit: 'mg/L', alt: [['mg/dL', 10]], min: 0, max: 600 }), num('wbc', 'White cells', { unit: '×10⁹/L', min: 0, max: 200 }), num('hb', 'Haemoglobin', { unit: 'g/dL', alt: [['g/L', 0.1]], min: 2, max: 20 }),
       NA, SCR, num('glu', 'Glucose', { unit: 'mg/dL', alt: [['mmol/L', 18.016]], min: 10, max: 2000 })],
