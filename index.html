@@ -152,6 +152,19 @@ main { max-width: 46rem; margin: 0 auto; padding-left: var(--gutter-l); padding-
 .prose td.rx-caution { color: var(--draft); }
 .prose td.rx-hold { color: var(--draft); font-style: italic; }
 .prose td.rx-avoid { color: var(--flag); }
+@media (max-width: 599px) {
+  .tbl.stack { overflow: visible; border: 0; border-radius: 0; }
+  .prose table.stack, .prose table.stack tbody { display: block; min-width: 0; }
+  .prose table.stack thead { display: none; }
+  .prose table.stack tr { display: block; border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; background: var(--surface); overflow: hidden; }
+  .prose table.stack td { display: block; min-width: 0; padding: 7px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .prose table.stack td:last-child { border-bottom: 0; }
+  .prose table.stack td:first-child { background: var(--sunk); font-weight: 600; font-size: .92rem; }
+  .prose table.stack td:empty { display: none; }
+  .prose table.stack td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: .7rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  .prose table.stack td.exc { border-left: 3px solid var(--flag); }
+  .prose table.stack td.exc::before { color: var(--flag); }
+}
 .unv { background: var(--draft-soft); color: var(--draft); border-radius: 4px; padding: 0 4px; font-weight: 500; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .ev { display: inline-block; font-family: var(--f-mono); font-size: .68em; line-height: 1.5; color: var(--muted); background: var(--sunk); border-radius: 5px; padding: 0 5px; vertical-align: .12em; white-space: nowrap; }
 mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
@@ -252,6 +265,21 @@ body.is-home .topbar { box-shadow: none; }
 .rf li { display: grid; gap: 2px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: .9rem; }
 .rf li:first-child { border-top: 0; }
 .rf-a { color: var(--flag); font-weight: 600; font-size: .84rem; }
+.tier { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 7px; border-radius: 6px; margin-right: 6px; vertical-align: 1px; color: #fff; }
+.tier.t3 { background: #b42318; } .tier.t2 { background: #b54708; } .tier.t1 { background: #175cd3; }
+.rep { display: block; margin: 14px 0 2px; background: none; border: 0; padding: 4px 0; color: var(--muted); font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+.rep-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+.rep-bg { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+.rep-card { position: relative; background: var(--surface); color: var(--ink); width: 100%; max-width: 560px; border-radius: 18px 18px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow); }
+.rep-card h3 { margin: 0 0 4px; font-family: var(--f-head); }
+.rep-card label { display: grid; gap: 6px; font-size: .88rem; }
+.rep-card textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
+.rep-where { margin: 0 0 10px; color: var(--muted); font-size: .85rem; }
+.rep-warn { margin: 8px 0 0; font-size: .8rem; color: var(--flag); }
+.rep-msg { min-height: 1.2em; font-size: .85rem; margin: 6px 0; }
+.rep-act { display: flex; gap: 10px; justify-content: flex-end; }
+.didyou { margin: 4px 2px 10px; font-size: .9rem; color: var(--muted); } .didyou b { color: var(--ink); }
+.rf li.rf-more { padding: 8px 14px; font-size: .82rem; } .rf li.rf-more a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .pn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0 6px; }
 .pn a { display: grid; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--ink); font-family: var(--f-head); font-weight: 600; box-shadow: var(--shadow); min-width: 0; }
 .pn a span { font-family: var(--f-body); font-weight: 500; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

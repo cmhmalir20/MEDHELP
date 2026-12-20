@@ -118,13 +118,28 @@
         return db.collection('admins').doc(user.uid).set({ email: user.email }).then(function () { return true; }, function () { return false; });
       });
   }
+  // One read per launch when nothing changed: book/meta carries a content version; chapters come from the
+  // device cache when the version matches, and from the server only after a new upload (or if the cache is incomplete).
   function fetchContent() {
-    return Promise.all([db.collection('book').doc('meta').get(), db.collection('chapters').get()]).then(function (r) {
-      if (!r[0].exists) return { book: { bookTitle: 'MEDHELP', bookSubtitle: 'Adult OPD guide for medical officers', sectionLabels: {}, groups: [], chapters: [] }, md: {} };
-      var book = JSON.parse(r[0].data().json), md = {};
-      r[1].forEach(function (d) { md[d.id] = d.data().md; });
-      return { book: book, md: md };
+    var empty = { book: { bookTitle: 'MEDHELP', bookSubtitle: 'Adult OPD guide for medical officers', sectionLabels: {}, groups: [], chapters: [] }, md: {} };
+    return db.collection('book').doc('meta').get().then(function (meta) {
+      if (!meta.exists) return empty;
+      var data = meta.data(), book = JSON.parse(data.json), ver = String(data.version || ''), key = 'opd.contentVersion';
+      var ids = book.chapters.map(function (c) { return c.id; });
+      function pack(qs) { var md = {}; qs.forEach(function (d) { md[d.id] = d.data().md; }); return { book: book, md: md }; }
+      function server() { return db.collection('chapters').get().then(function (qs) { try { if (ver) localStorage.setItem(key, ver); } catch (e) { /* no storage */ } return pack(qs); }); }
+      var cached = null; try { cached = localStorage.getItem(key); } catch (e) { /* no storage */ }
+      if (!ver || cached !== ver) return server();
+      return db.collection('chapters').get({ source: 'cache' }).then(function (qs) {
+        var r = pack(qs);
+        return ids.every(function (id) { return typeof r.md[id] === 'string'; }) ? r : server();
+      }, server);
     });
+  }
+  function report(x) {
+    if (!user) return Promise.reject(new Error('not signed in'));
+    return db.collection('reports').add({ uid: user.uid, email: user.email || '', name: user.displayName || '', ch: String(x.ch), chTitle: String(x.chTitle || ''), sec: String(x.sec),
+      secTitle: String(x.secTitle || ''), version: String(x.version || ''), text: String(x.text).slice(0, 1500), createdAt: firebase.firestore.FieldValue.serverTimestamp() });
   }
 
   function watermark(text) {
@@ -206,6 +221,7 @@
       return loadOnce();
     },
     isAdmin: function () { return admin; },
+    report: report,
     renderAdmin: renderAdmin
   };
 
@@ -229,7 +245,9 @@
       });
       h += '</div><div class="eyebrow">Chapters</div><div class="admin-box"><p>To add or update chapters, choose the content file you were sent (<b>content-bundle.json</b>). It replaces the chapters every doctor sees.</p>' +
         '<label class="btn btn-main file-btn">Choose content file<input type="file" id="bundle" accept=".json,application/json" hidden></label><p class="auth-msg" id="upMsg" role="status"></p></div></div>';
+      h += '<div class="admin"><div class="eyebrow">Problem reports from doctors</div><div id="repList"><p class="loading">Loading reports…</p></div></div>';
       el.innerHTML = h;
+      loadReports(document.getElementById('repList'));
       el.querySelectorAll('[data-uid]').forEach(function (b) {
         b.onclick = function () {
           b.disabled = true;
@@ -239,6 +257,23 @@
       });
       document.getElementById('bundle').onchange = function (ev) { upload(ev.target.files[0]); };
     }, function (e) { el.innerHTML = '<p class="empty">' + esc(friendly(e)) + '</p>'; });
+  }
+
+  function loadReports(box) {
+    db.collection('reports').orderBy('createdAt', 'desc').limit(100).get().then(function (qs) {
+      if (qs.empty) { box.innerHTML = '<p class="empty">No reports yet.</p>'; return; }
+      var h = '<div class="ch-list">';
+      qs.forEach(function (d) {
+        var r = d.data(), when = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+        h += '<div class="u-row"><div class="u-meta"><b><a href="#' + esc(r.ch) + '-s' + esc(r.sec) + '">' + esc(r.chTitle || r.ch) + ' · ' + esc(r.sec) + ' ' + esc(r.secTitle) + '</a></b><br>' +
+          '<span>' + esc(r.text) + '</span><br><span class="ch-sub">' + esc(r.name || '') + ' ' + esc(r.email || '') + ' · ' + esc(when) + (r.version ? ' · ' + esc(r.version) : '') + '</span></div>' +
+          '<div class="u-act"><button class="btn btn-small" data-rep="' + esc(d.id) + '">Done</button></div></div>';
+      });
+      box.innerHTML = h + '</div>';
+      box.querySelectorAll('[data-rep]').forEach(function (b) {
+        b.onclick = function () { b.disabled = true; db.collection('reports').doc(b.dataset.rep).delete().then(function () { b.closest('.u-row').remove(); }, function (e) { b.disabled = false; alert(friendly(e)); }); };
+      });
+    }, function (e) { box.innerHTML = '<p class="empty">Reports need the updated Firestore rules. ' + esc(friendly(e)) + '</p>'; });
   }
 
   function upload(file) {
@@ -254,7 +289,7 @@
       msg.textContent = 'Uploading ' + ids.length + ' chapters…';
       return db.collection('chapters').get().then(function (old) {
         var batch = db.batch();
-        batch.set(db.collection('book').doc('meta'), { json: JSON.stringify(b.book), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+        batch.set(db.collection('book').doc('meta'), { json: JSON.stringify(b.book), version: String(Date.now()), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
         ids.forEach(function (id) { batch.set(db.collection('chapters').doc(id), { md: b.chapters[id], updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); });
         old.forEach(function (d) { if (ids.indexOf(d.id) < 0) batch.delete(d.ref); });
         return batch.commit();
