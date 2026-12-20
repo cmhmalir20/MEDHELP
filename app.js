@@ -32,7 +32,12 @@
     neuro: '<path d="M12 5a3 3 0 0 0-5.5 1.5A3 3 0 0 0 4 11a3 3 0 0 0 1.5 4.5A3 3 0 0 0 9 19.5a3 3 0 0 0 3-1.5"/><path d="M12 5a3 3 0 0 1 5.5 1.5A3 3 0 0 1 20 11a3 3 0 0 1-1.5 4.5 3 3 0 0 1-3.5 4 3 3 0 0 1-3-1.5V5z"/>',
     mental: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
     skin: '<path d="M4 8c2-2 4-2 6 0s4 2 6 0 3-1.5 4-1"/><path d="M4 14c2-2 4-2 6 0s4 2 6 0 3-1.5 4-1"/><circle cx="8" cy="18.5" r="1"/><circle cx="15" cy="4.5" r="1"/>',
-    infect: '<circle cx="12" cy="12" r="5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'
+    infect: '<circle cx="12" cy="12" r="5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
+    metabolic: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+    diabetes: '<path d="M12 3c3 4 6 7.2 6 11a6 6 0 0 1-12 0c0-3.8 3-7 6-11z"/><path d="M9.5 14h5"/>',
+    liver: '<path d="M3 9c0-2.5 2-4 5-4 4 0 8 1 11 1 1.5 0 2 1 2 2 0 5-6 11-11 11-3 0-7-3.5-7-10z"/><path d="M12 6v6"/>',
+    older: '<circle cx="12" cy="5" r="2"/><path d="M12 8v6l-3 7M12 14l3 7M9 11h6"/><path d="M17 11v10"/>',
+    nutrition: '<path d="M12 7c-4-3-8 0-8 4.5S7 21 12 19c5 2 8-3 8-7.5S16 4 12 7z"/><path d="M12 7c0-2 1-3.5 3-4"/>'
   };
   function gIcon(id) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (GROUP_ICON[id] || GROUP_ICON.mental) + '</svg>'; }
   var TOOL_ICON = {
@@ -308,7 +313,7 @@
     function rank(a, b) {
       var ia = com.indexOf(a.id), ib = com.indexOf(b.id);
       if (ia >= 0 || ib >= 0) return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-      return a.title.localeCompare(b.title);
+      return book.chapters.indexOf(a) - book.chapters.indexOf(b);
     }
     function draw(gid) {
       var out = '';
