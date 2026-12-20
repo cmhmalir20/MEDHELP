@@ -120,7 +120,7 @@
   }
   function fetchContent() {
     return Promise.all([db.collection('book').doc('meta').get(), db.collection('chapters').get()]).then(function (r) {
-      if (!r[0].exists) return { book: { bookTitle: 'MEDHELP', bookSubtitle: 'OPD guide for medical officers', sectionLabels: {}, groups: [], chapters: [] }, md: {} };
+      if (!r[0].exists) return { book: { bookTitle: 'MEDHELP', bookSubtitle: 'Adult OPD guide for medical officers', sectionLabels: {}, groups: [], chapters: [] }, md: {} };
       var book = JSON.parse(r[0].data().json), md = {};
       r[1].forEach(function (d) { md[d.id] = d.data().md; });
       return { book: book, md: md };
