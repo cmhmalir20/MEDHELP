@@ -32,7 +32,12 @@
     neuro: '<path d="M12 5a3 3 0 0 0-5.5 1.5A3 3 0 0 0 4 11a3 3 0 0 0 1.5 4.5A3 3 0 0 0 9 19.5a3 3 0 0 0 3-1.5"/><path d="M12 5a3 3 0 0 1 5.5 1.5A3 3 0 0 1 20 11a3 3 0 0 1-1.5 4.5 3 3 0 0 1-3.5 4 3 3 0 0 1-3-1.5V5z"/>',
     mental: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
     skin: '<path d="M4 8c2-2 4-2 6 0s4 2 6 0 3-1.5 4-1"/><path d="M4 14c2-2 4-2 6 0s4 2 6 0 3-1.5 4-1"/><circle cx="8" cy="18.5" r="1"/><circle cx="15" cy="4.5" r="1"/>',
-    infect: '<circle cx="12" cy="12" r="5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'
+    infect: '<circle cx="12" cy="12" r="5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
+    metabolic: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+    diabetes: '<path d="M12 3c3 4 6 7.2 6 11a6 6 0 0 1-12 0c0-3.8 3-7 6-11z"/><path d="M9.5 14h5"/>',
+    liver: '<path d="M3 9c0-2.5 2-4 5-4 4 0 8 1 11 1 1.5 0 2 1 2 2 0 5-6 11-11 11-3 0-7-3.5-7-10z"/><path d="M12 6v6"/>',
+    older: '<circle cx="12" cy="5" r="2"/><path d="M12 8v6l-3 7M12 14l3 7M9 11h6"/><path d="M17 11v10"/>',
+    nutrition: '<path d="M12 7c-4-3-8 0-8 4.5S7 21 12 19c5 2 8-3 8-7.5S16 4 12 7z"/><path d="M12 7c0-2 1-3.5 3-4"/>'
   };
   function gIcon(id) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (GROUP_ICON[id] || GROUP_ICON.mental) + '</svg>'; }
   var TOOL_ICON = {
@@ -44,7 +49,18 @@
   function tIcon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + TOOL_ICON[k] + '</svg>'; }
 
   // Conditions most often seen in adult OPD. chapters.json can override this with "common": [ids].
-  var COMMON_DEFAULT = ['t2dm', 'htn', 'urti', 'cystitis', 'gerd', 'diarrhoea', 'typhoid', 'malaria', 'asthma', 'lbp', 'dyspepsia', 'ida', 'copd', 'cap', 'kneeoa', 'thyroid', 'lipid', 'ihd', 'migraine', 'depression', 'fungal', 'tb'];
+  var COMMON_DEFAULT = ['t2dm', 'htn', 'urti', 'cystitis', 'gerd', 'diarrhoea', 'typhoid', 'malaria', 'dengue', 'asthma', 'lbp', 'dyspepsia', 'ida', 'copd', 'cap', 'kneeoa', 'hypothyroid', 'lipid', 'ihd', 'migraine', 'depression', 'gad', 'fungal', 'tb', 'hyperthyroid', 'haemorrhoids'];
+  // Chapters that were split or renamed: old id -> new id, so old links, saved sections and recent lists keep working.
+  var MOVED = { thyroid: 'hypothyroid', rectal: 'haemorrhoids', hepae: 'hepa' };
+  function movedId(id) { return !chapters[id] && MOVED[id] && chapters[MOVED[id]] ? MOVED[id] : id; }
+  function migrateStore() {
+    var r = store.get('recent', []), r2 = r.map(movedId).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    if (r2.join() !== r.join()) store.set('recent', r2);
+    var s = store.get('saved', []), s2 = s.map(function (k) { var i = k.indexOf(':'); return i < 0 ? movedId(k) : movedId(k.slice(0, i)) + k.slice(i); });
+    if (s2.join() !== s.join()) store.set('saved', s2.filter(function (x, i, a) { return a.indexOf(x) === i; }));
+    var l = store.get('last', null);
+    if (l && l.id && movedId(l.id) !== l.id) store.set('last', { id: movedId(l.id), sec: null });
+  }
   function commonIds() { return ((book && book.common) || COMMON_DEFAULT).filter(function (id) { return chapters[id]; }); }
   function groupTitle(id) { var g = (book.groups || []).filter(function (x) { return x.id === id; })[0]; return g ? g.title : ''; }
   // Short forms doctors type, mapped to words used in the chapters. Matched as whole words.
@@ -54,7 +70,7 @@
     dvt: ['deep vein'], pe: ['pulmonary embol'], vte: ['thromboembolism'], ckd: ['chronic kidney'], aki: ['acute kidney'], copd: ['copd', 'chronic obstructive'], gerd: ['reflux'], gord: ['reflux'],
     pud: ['peptic ulcer'], ugib: ['upper gastrointestinal bleed'], ibs: ['irritable bowel'], ibd: ['crohn', 'ulcerative colitis'], tb: ['tuberculosis'], ptb: ['tuberculosis'], urti: ['upper respiratory', 'common cold'],
     uri: ['upper respiratory'], cap: ['pneumonia'], lbp: ['back pain'], oa: ['osteoarthritis'], ra: ['rheumatoid'], sle: ['lupus'], ida: ['iron deficiency'], b12: ['b12', 'cobalamin'],
-    bph: ['prostat'], oab: ['overactive bladder'], osa: ['sleep apnoea'], gad: ['anxiety'], tia: ['transient ischaemic'], cva: ['stroke'], uc: ['ulcerative colitis'], hcv: ['hepatitis c'], hbv: ['hepatitis b'],
+    bph: ['prostat'], oab: ['overactive bladder'], osa: ['sleep apnoea'], gad: ['anxiety'], anxiety: ['anxiety', 'worry'], piles: ['haemorrhoid'], hemorrhoids: ['haemorrhoid'], hav: ['hepatitis a'], hev: ['hepatitis e'], jaundice: ['jaundice', 'hepatitis'], hypothyroidism: ['hypothyroid'], hyperthyroidism: ['hyperthyroid', 'thyrotoxicosis'], graves: ['graves', 'thyrotoxicosis'], dhf: ['dengue'], tia: ['transient ischaemic'], cva: ['stroke'], uc: ['ulcerative colitis'], hcv: ['hepatitis c'], hbv: ['hepatitis b'],
     sob: ['breathless'], dyspnoea: ['breathless'], fever: ['fever', 'febrile'], loosemotion: ['diarrhoea'], loose: ['diarrhoea'], diarrhea: ['diarrhoea'], anemia: ['anaemia'], edema: ['oedema'], pain: ['pain'],
     paracetamol: ['paracetamol', 'acetaminophen'], acetaminophen: ['paracetamol']
   };
@@ -230,6 +246,7 @@
       document.getElementById('aboutText').textContent = book.chapters.length + ' chapters for adult patients (18 years and over).';
       book.chapters.forEach(function (c) { if (res.md[c.id] != null) buildChapter(c, res.md[c.id]); });
       book.chapters = book.chapters.filter(function (c) { return chapters[c.id]; });
+      migrateStore();
     });
   }
 
@@ -296,7 +313,7 @@
     function rank(a, b) {
       var ia = com.indexOf(a.id), ib = com.indexOf(b.id);
       if (ia >= 0 || ib >= 0) return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-      return a.title.localeCompare(b.title);
+      return book.chapters.indexOf(a) - book.chapters.indexOf(b);
     }
     function draw(gid) {
       var out = '';
@@ -771,6 +788,7 @@
     if (h === 'saved') return renderSaved();
     if (h === 'admin' && window.OPDAuth && window.OPDAuth.isAdmin()) { setBar('Admin', 'Approve doctors and update chapters', true); setTab('admin'); return window.OPDAuth.renderAdmin(view); }
     var m = h.match(/^([a-z0-9]+?)(?:-s(\d+))?$/);
+    if (m && !chapters[m[1]] && movedId(m[1]) !== m[1]) { location.replace('#' + movedId(m[1])); return; }
     if (m && chapters[m[1]]) {
       var p = pending; pending = null;
       return renderChapter(m[1], m[2] || null, p && p.anchor, p && p.terms);
