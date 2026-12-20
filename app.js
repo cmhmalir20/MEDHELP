@@ -43,6 +43,29 @@
   };
   function tIcon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + TOOL_ICON[k] + '</svg>'; }
 
+  // Conditions most often seen in adult OPD. chapters.json can override this with "common": [ids].
+  var COMMON_DEFAULT = ['t2dm', 'htn', 'urti', 'cystitis', 'gerd', 'diarrhoea', 'typhoid', 'malaria', 'asthma', 'lbp', 'dyspepsia', 'ida', 'copd', 'cap', 'kneeoa', 'thyroid', 'lipid', 'ihd', 'migraine', 'depression', 'fungal', 'tb'];
+  function commonIds() { return ((book && book.common) || COMMON_DEFAULT).filter(function (id) { return chapters[id]; }); }
+  function groupTitle(id) { var g = (book.groups || []).filter(function (x) { return x.id === id; })[0]; return g ? g.title : ''; }
+  // Short forms doctors type, mapped to words used in the chapters. Matched as whole words.
+  var SYN = {
+    uti: ['cystitis', 'urinary tract infection', 'urine infection'], dm: ['diabetes'], t2dm: ['diabetes'], sugar: ['diabetes', 'glucose'], htn: ['hypertension'], bp: ['blood pressure', 'hypertension'],
+    mi: ['myocardial infarction', 'heart attack'], acs: ['acute coronary'], ihd: ['coronary', 'angina'], cad: ['coronary'], hf: ['heart failure'], ccf: ['heart failure'], af: ['atrial fibrillation'],
+    dvt: ['deep vein'], pe: ['pulmonary embol'], vte: ['thromboembolism'], ckd: ['chronic kidney'], aki: ['acute kidney'], copd: ['copd', 'chronic obstructive'], gerd: ['reflux'], gord: ['reflux'],
+    pud: ['peptic ulcer'], ugib: ['upper gastrointestinal bleed'], ibs: ['irritable bowel'], ibd: ['crohn', 'ulcerative colitis'], tb: ['tuberculosis'], ptb: ['tuberculosis'], urti: ['upper respiratory', 'common cold'],
+    uri: ['upper respiratory'], cap: ['pneumonia'], lbp: ['back pain'], oa: ['osteoarthritis'], ra: ['rheumatoid'], sle: ['lupus'], ida: ['iron deficiency'], b12: ['b12', 'cobalamin'],
+    bph: ['prostat'], oab: ['overactive bladder'], osa: ['sleep apnoea'], gad: ['anxiety'], tia: ['transient ischaemic'], cva: ['stroke'], uc: ['ulcerative colitis'], hcv: ['hepatitis c'], hbv: ['hepatitis b'],
+    sob: ['breathless'], dyspnoea: ['breathless'], fever: ['fever', 'febrile'], loosemotion: ['diarrhoea'], loose: ['diarrhoea'], diarrhea: ['diarrhoea'], anemia: ['anaemia'], edema: ['oedema'], pain: ['pain'],
+    paracetamol: ['paracetamol', 'acetaminophen'], acetaminophen: ['paracetamol']
+  };
+  function matcher(t) {
+    var alts = SYN[t];
+    if (!alts) return function (low) { return low.indexOf(t) >= 0; };
+    var wb = new RegExp('(^|[^a-z0-9])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9]|$)');
+    return function (low) { return wb.test(low) || alts.some(function (a) { return low.indexOf(a) >= 0; }); };
+  }
+  function hlTerms(terms) { var out = []; terms.forEach(function (t) { out.push(t); (SYN[t] || []).forEach(function (a) { if (out.indexOf(a) < 0) out.push(a); }); }); return out; }
+
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function slug(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
   function fmtDate(iso) {
@@ -103,6 +126,7 @@
         if (/emergency|red flag|transfer now/i.test(h.textContent)) h.classList.add('flag');
       });
       linkCalcs(box, meta.id);
+      if (s.n === '4') tagDrugRows(box, meta.id);
       // Contraindication matrix legend words get a colour band.
       box.querySelectorAll('td').forEach(function (td) {
         var m = td.textContent.trim().match(/^(Preferred|Acceptable|Caution|Hold|Avoid)\b/);
@@ -140,6 +164,26 @@
   var drugs = [];   // { name, low, ch }
   var flags = [];   // { ch, finding, action }
   var FLAG_RE = /emergency|immediately|transfer|same[- ]day|urgent|refer now|admit|sepsis|anaphylaxis|call 1122|\bED\b/i;
+  // Medicine name from the first cell of a dose-table row, cleaned for the A–Z list. Returns '' for rows that are not one medicine.
+  function drugName(tr) {
+    var table = tr.closest('table'), th = table && table.querySelector('th');
+    if (!th || !/drug|medicine|generic|option|regimen|product|culprit|form|agent|nutrient/i.test(th.textContent)) return '';
+    var td = tr.querySelector('td'); if (!td) return '';
+    var st = td.querySelector('strong'), raw = st ? st.textContent : cellText(td);
+    var name = raw.split(/\s\(|\s+\d|:|,|;/)[0].replace(/\*/g, '').replace(/\s*\/\s*/g, ' / ').replace(/\s+/g, ' ').trim();
+    name = name.replace(/\s+(tablets?|tab|capsules?|cap|SC|IM|IV|oral|injection|cream|ointment|IR|ER|XR|MR|SR|CR|LA|PR)$/i, '').replace(/\s*\/$/, '').trim();
+    if (name.length < 3 || name.length > 40 || /^\d/.test(name)) return '';
+    if (/^(none|other|any|all|step|patient|if|when|see|also)\b/i.test(name) || /\b(if|for|brand|brands|examples?|regimen|needed|month|week|day|allergy)\b/i.test(name)) return '';
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  function tagDrugRows(box, chId) {
+    box.querySelectorAll('table tbody tr').forEach(function (tr) {
+      var n = drugName(tr); if (!n) return;
+      var id = chId + '-d-' + slug(n), k = 2;
+      while (box.querySelector('#' + id)) id = chId + '-d-' + slug(n) + '-' + (k++);
+      tr.id = id; tr.setAttribute('data-drug', n);
+    });
+  }
   function cellText(td) { return td ? td.textContent.replace(/\s+/g, ' ').trim() : ''; }
   function collectTools(meta, sections) {
     drugs = drugs.filter(function (d) { return d.ch !== meta.id; });
@@ -147,15 +191,9 @@
     sections.forEach(function (s) {
       var box = document.createElement('div'); box.innerHTML = s.html;
       if (s.n === '4') {
-        box.querySelectorAll('table tbody tr').forEach(function (tr) {
-          // Only dose tables whose first column lists medicines (header such as Drug, Medicine, Generic).
-          var th = tr.closest('table').querySelector('th');
-          if (!th || !/drug|medicine|generic|option|regimen|product|culprit|form|agent|nutrient/i.test(th.textContent)) return;
-          var td = tr.querySelector('td'); if (!td) return;
-          var st = td.querySelector('strong'), raw = st ? st.textContent : cellText(td);
-          var name = raw.split(/\s\(|\s+\d|:|,|;/)[0].replace(/\*/g, '').trim();
-          if (name.length < 3 || name.length > 40 || /^(none|other|any|all|step|patient|if|when)\b/i.test(name)) return;
-          drugs.push({ name: name, low: name.toLowerCase(), ch: meta.id });
+        box.querySelectorAll('tr[data-drug]').forEach(function (tr) {
+          var name = tr.getAttribute('data-drug');
+          drugs.push({ name: name, low: name.toLowerCase(), ch: meta.id, row: tr.id });
         });
       }
       if (s.n === '1') {
@@ -171,7 +209,7 @@
           }
           var act = cellText(tds[tds.length - 1]); if (!FLAG_RE.test(act)) return;
           var st = tds[tds.length - 1].querySelector('strong');
-          var fd = cellText(tds[0]); if (/^any .*(above|listed)/i.test(fd)) fd = 'Any emergency feature in this chapter’s triage list';
+          var fd = cellText(tds[0]); if (/^any .*(above|listed)/i.test(fd)) return;
           flags.push({ ch: meta.id, finding: fd, action: (st ? st.textContent : act).replace(/[.:]\s*$/, '') });
         });
       }
@@ -188,8 +226,8 @@
         })).then(function () { return { book: b, md: md }; });
       });
     return src.then(function (res) {
-      book = res.book; chapters = {}; index = []; drugs = []; flags = [];
-      document.getElementById('aboutText').textContent = book.chapters.length + ' chapters.';
+      book = res.book; chapters = {}; index = []; drugs = []; flags = []; calcRankCache = {}; chText = {};
+      document.getElementById('aboutText').textContent = book.chapters.length + ' chapters for adult patients (18 years and over).';
       book.chapters.forEach(function (c) { if (res.md[c.id] != null) buildChapter(c, res.md[c.id]); });
       book.chapters = book.chapters.filter(function (c) { return chapters[c.id]; });
     });
@@ -202,13 +240,9 @@
   }
   function setTab(t) { document.querySelectorAll('.tab').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); }); }
 
-  function statusPill(m) {
-    return '<span class="pill approved">' + esc(m.version) + '</span>';
-  }
-
-  function chapterRow(c) {
+  function chapterRow(c, sub) {
     return '<a class="ch-row" href="#' + c.id + '"><span class="ch-code">' + esc(c.short) + '</span><span class="ch-meta"><span class="ch-title">' + esc(c.title) +
-      '</span><span class="ch-sub">' + statusPill(c) + ' Checked ' + fmtDate(c.checked) + '</span></span>' + ICON_CHEV + '</a>';
+      '</span>' + (sub ? '<span class="ch-sub">' + esc(sub) + '</span>' : '') + '</span>' + ICON_CHEV + '</a>';
   }
   function searchField(id, ph) {
     return '<div class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
@@ -216,16 +250,14 @@
   }
 
   function renderHome() {
-    setBar('MEDHELP', 'OPD guide for medical officers', false); setTab('home');
+    setBar('MEDHELP', 'Adult OPD guide for medical officers', false); setTab('home');
     document.body.classList.add('is-home');
-    var saved = store.get('saved', []).length, last = store.get('last', null), recent = store.get('recent', []).filter(function (id) { return chapters[id]; });
+    var last = store.get('last', null), recent = store.get('recent', []).filter(function (id) { return chapters[id]; });
     var drugN = {}; drugs.forEach(function (d) { drugN[d.low] = 1; });
     var h = '<section class="hero"><h2>What do you need?</h2>' + searchField('homeSearch', 'Search a drug, dose, symptom…') + '</section>';
     h += '<div class="tools">' +
       '<a class="tool t-flag" href="#redflags">' + tIcon('flags') + '<b>Red flags</b><span>' + flags.length + ' danger signs</span></a>' +
       '<a class="tool" href="#drugs">' + tIcon('drugs') + '<b>Drug doses</b><span>A–Z · ' + Object.keys(drugN).length + ' medicines</span></a>' +
-      '<a class="tool" href="#chapters">' + tIcon('chapters') + '<b>All chapters</b><span>' + book.chapters.length + ' conditions</span></a>' +
-      '<a class="tool" href="#saved">' + tIcon('saved') + '<b>Saved</b><span>' + (saved ? saved + ' section' + (saved > 1 ? 's' : '') : 'Bookmark sections') + '</span></a>' +
       (MC ? '<a class="tool t-calc" href="#calc">' + tIcon('calc') + '<b>Calculators</b><span>' + MC.list.length + ' scores and formulas: CHA₂DS₂-VA, CURB-65, eGFR, Wells…</span></a>' : '') + '</div>';
     if (last && chapters[last.id]) {
       var lc = chapters[last.id], ls = lc.sections.filter(function (x) { return x.n === last.sec; })[0];
@@ -236,12 +268,16 @@
       h += '<div class="eyebrow">Recently opened</div><div class="recent">' + recent.slice(0, 6).map(function (id) {
         return '<a class="chip" href="#' + id + '">' + esc(chapters[id].meta.title) + '</a>'; }).join('') + '</div>';
     }
-    h += '<div class="eyebrow">Body systems</div><div class="systems">';
+    var com = commonIds();
+    if (com.length) h += '<div class="eyebrow">Common in OPD</div><div class="recent wrap common">' + com.slice(0, 12).map(function (id) {
+      return '<a class="chip" href="#' + id + '">' + esc(chapters[id].meta.title) + '</a>'; }).join('') +
+      (com.length > 12 ? '<a class="chip chip-all" href="#chapters">All common conditions</a>' : '') + '</div>';
+    h += '<div class="eyebrow">Body systems <a class="eb-link" href="#chapters">All ' + book.chapters.length + ' chapters</a></div><div class="systems">';
     book.groups.forEach(function (g) {
       var n = book.chapters.filter(function (c) { return c.group === g.id; }).length; if (!n) return;
       h += '<a class="sys sys-' + esc(g.id) + '" href="#chapters:' + esc(g.id) + '">' + gIcon(g.id) + '<b>' + esc(g.title) + '</b><span>' + n + ' chapter' + (n > 1 ? 's' : '') + '</span></a>';
     });
-    h += '</div><p class="coming">New chapters appear here as they are written.</p>';
+    h += '</div>';
     view.innerHTML = h;
     var inp = document.getElementById('homeSearch');
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && inp.value.trim()) { lastQuery = inp.value.trim(); location.hash = 'search'; } });
@@ -256,13 +292,20 @@
       book.groups.filter(function (g) { return book.chapters.some(function (c) { return c.group === g.id; }); }).map(function (g) {
         return '<button class="chip' + (g0 === g.id ? ' on' : '') + '" data-g="' + esc(g.id) + '">' + esc(g.title) + '</button>'; }).join('') + '</nav><div id="chList"></div>';
     view.innerHTML = h;
+    var com = commonIds();
+    function rank(a, b) {
+      var ia = com.indexOf(a.id), ib = com.indexOf(b.id);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+      return a.title.localeCompare(b.title);
+    }
     function draw(gid) {
       var out = '';
+      if (gid === 'all' && com.length) out += '<div class="eyebrow">Common in OPD</div><div class="ch-list">' + com.map(function (id) { var c = chapters[id].meta; return chapterRow(c, groupTitle(c.group)); }).join('') + '</div>';
       book.groups.forEach(function (g) {
         if (gid !== 'all' && g.id !== gid) return;
-        var list = book.chapters.filter(function (c) { return c.group === g.id; }).sort(function (a, b) { return a.title.localeCompare(b.title); });
+        var list = book.chapters.filter(function (c) { return c.group === g.id; }).sort(rank);
         if (!list.length) return;
-        out += '<div class="eyebrow eb-icon">' + gIcon(g.id) + esc(g.title) + '</div><div class="ch-list">' + list.map(chapterRow).join('') + '</div>';
+        out += '<div class="eyebrow eb-icon">' + gIcon(g.id) + esc(g.title) + '</div><div class="ch-list">' + list.map(function (c) { return chapterRow(c, com.indexOf(c.id) >= 0 ? 'Common in OPD' : ''); }).join('') + '</div>';
       });
       document.getElementById('chList').innerHTML = out;
     }
@@ -287,23 +330,56 @@
         var L = k.charAt(0).toUpperCase(); if (!/[A-Z]/.test(L)) L = '#';
         if (L !== cur) { if (cur) out += '</div>'; out += '<div class="az">' + L + '</div><div class="ch-list">'; cur = L; }
         out += '<div class="drug"><span class="drug-n">' + esc(by[k].name) + '</span><span class="drug-c">' + by[k].chs.map(function (id) {
-          return '<a class="chip" href="#' + id + '-s4">' + esc(chapters[id].meta.short) + '</a>'; }).join('') + '</span></div>';
+          var row = drugs.filter(function (d) { return d.low === k && d.ch === id; })[0];
+          return '<a class="chip" href="#' + id + '-s4" data-row="' + esc(row ? row.row : '') + '" data-drug="' + esc(by[k].name) + '">' + esc(chapters[id].meta.short) + '</a>'; }).join('') + '</span></div>';
       });
       document.getElementById('dl').innerHTML = cur ? out + '</div>' : '<p class="empty">No medicine matches “' + esc(q) + '”.</p>';
     }
     var inp = document.getElementById('dq'); inp.addEventListener('input', function () { draw(inp.value); }); draw('');
+    document.getElementById('dl').addEventListener('click', function (e) {
+      var a = e.target.closest('a[data-row]'); if (!a || !a.dataset.row) return;
+      e.preventDefault(); pending = { anchor: a.dataset.row, terms: [], row: true }; location.hash = a.getAttribute('href').slice(1);
+    });
     window.scrollTo(0, 0);
   }
 
   function renderFlags() {
     setBar('Red flags', 'Danger signs from every chapter', true); setTab('home');
-    var h = '<p class="tool-note flag-note">Findings that need emergency care, same-day referral or transfer. Tap a condition for its full triage section.</p>';
-    book.chapters.forEach(function (c) {
-      var list = flags.filter(function (f) { return f.ch === c.id; }); if (!list.length) return;
-      h += '<section class="rf"><a class="rf-h" href="#' + c.id + '-s1"><span class="ch-code">' + esc(c.short) + '</span><b>' + esc(c.title) + '</b>' + ICON_CHEV + '</a><ul>' +
-        list.map(function (f) { return '<li><span class="rf-f">' + esc(f.finding) + '</span><span class="rf-a">' + esc(f.action) + '</span></li>'; }).join('') + '</ul></section>';
+    var com = commonIds(), g0 = 'all';
+    var order = book.chapters.slice().sort(function (a, b) {
+      var ia = com.indexOf(a.id), ib = com.indexOf(b.id);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+      return a.title.localeCompare(b.title);
     });
-    view.innerHTML = h; window.scrollTo(0, 0);
+    var h = searchField('fq', 'Filter: chest pain, fever, pregnancy…') +
+      '<nav class="chips filt" id="ffilt"><button class="chip on" data-g="all">All</button>' + book.groups.filter(function (g) {
+        return book.chapters.some(function (c) { return c.group === g.id && flags.some(function (f) { return f.ch === c.id; }); }); }).map(function (g) {
+        return '<button class="chip" data-g="' + esc(g.id) + '">' + esc(g.title) + '</button>'; }).join('') + '</nav>' +
+      '<p class="tool-note flag-note">Findings that need emergency care, same-day referral or transfer. Tap a condition for its full triage section.</p><div id="fl"></div>';
+    view.innerHTML = h;
+    function draw() {
+      var q = document.getElementById('fq').value.toLowerCase().trim(), terms = q.split(/\s+/).filter(Boolean), out = '', n = 0;
+      var ms = terms.map(matcher);
+      order.forEach(function (c) {
+        if (g0 !== 'all' && c.group !== g0) return;
+        var head = (c.title + ' ' + c.short).toLowerCase();
+        var list = flags.filter(function (f) {
+          if (f.ch !== c.id) return false;
+          var low = head + ' ' + (f.finding + ' ' + f.action).toLowerCase();
+          return ms.every(function (m) { return m(low); });
+        });
+        if (!list.length) return; n += list.length;
+        out += '<section class="rf"><a class="rf-h" href="#' + c.id + '-s1"><span class="ch-code">' + esc(c.short) + '</span><b>' + esc(c.title) + '</b>' + ICON_CHEV + '</a><ul>' +
+          list.map(function (f) { return '<li><span class="rf-f">' + esc(f.finding) + '</span><span class="rf-a">' + esc(f.action) + '</span></li>'; }).join('') + '</ul></section>';
+      });
+      document.getElementById('fl').innerHTML = out || '<p class="empty">No red flag matches “' + esc(q) + '”.</p>';
+    }
+    document.getElementById('fq').addEventListener('input', draw);
+    document.getElementById('ffilt').addEventListener('click', function (e) {
+      var b = e.target.closest('.chip'); if (!b) return; g0 = b.dataset.g;
+      document.querySelectorAll('#ffilt .chip').forEach(function (c) { c.classList.toggle('on', c === b); }); draw();
+    });
+    draw(); window.scrollTo(0, 0);
   }
 
   function renderChapter(id, secN, anchor, terms) {
@@ -311,12 +387,13 @@
     var rec = store.get('recent', []).filter(function (x) { return x !== id; }); rec.unshift(id); store.set('recent', rec.slice(0, 8));
     store.set('last', { id: id, sec: secN || null });
     var m = ch.meta, labels = book.sectionLabels || {};
-    setBar(m.title, m.version + ' · checked ' + fmtDate(m.checked), true); setTab('home');
+    setBar(m.title, groupTitle(m.group), true); setTab('home');
     var saved = store.get('saved', []);
     var h = '<div class="ch-head"><h2>' + esc(m.title) + '</h2>';
-    h += '<div class="draft-note ok"><span><b>' + esc(m.version) + '.</b> Evidence checked ' + fmtDate(m.checked) + '.</span></div>';
-    var cl = calcsFor(id);
-    if (cl.length) h += '<div class="ch-calcs"><span class="ch-calcs-k">' + tIcon('calc') + 'Calculators</span>' + cl.map(function (c) { return '<a class="chip" href="#calc/' + c.id + '">' + esc(c.short) + '</a>'; }).join('') + '</div>';
+    var cl = calcsFor(id), CMAX = 4;
+    if (cl.length) h += '<div class="ch-calcs"><span class="ch-calcs-k">' + tIcon('calc') + 'Calculators</span>' + cl.map(function (c, i) {
+      return '<a class="chip' + (i >= CMAX ? ' more-c' : '') + '" href="#calc/' + c.id + '"' + (i >= CMAX ? ' hidden' : '') + '>' + esc(c.short) + '</a>'; }).join('') +
+      (cl.length > CMAX ? '<button type="button" class="chip chip-more" id="calcMore">+' + (cl.length - CMAX) + ' more</button>' : '') + '</div>';
     h += '</div><nav class="chips" id="chips">';
     ch.sections.forEach(function (s) {
       if (!/^\d+$/.test(s.n) || s.n === '0') return;
@@ -333,8 +410,9 @@
     var order = book.chapters, at = order.map(function (c) { return c.id; }).indexOf(id), prev = order[at - 1], next = order[at + 1];
     h += '<nav class="pn">' + (prev ? '<a href="#' + prev.id + '"><span>Previous</span>' + esc(prev.title) + '</a>' : '<span></span>') +
       (next ? '<a class="nx" href="#' + next.id + '"><span>Next</span>' + esc(next.title) + '</a>' : '<span></span>') + '</nav>';
-    if (m.sourceDoc) h += '<p class="src-link">Master copy of this chapter: <a href="' + esc(m.sourceDoc) + '" target="_blank" rel="noopener">chapter document</a></p>';
     view.innerHTML = h;
+    var cm = document.getElementById('calcMore');
+    if (cm) cm.addEventListener('click', function () { view.querySelectorAll('.ch-calcs .more-c').forEach(function (a) { a.hidden = false; }); cm.remove(); });
 
     view.querySelector('#chips').addEventListener('click', function (e) {
       var b = e.target.closest('.chip'); if (!b) return;
@@ -364,7 +442,8 @@
 
     if (terms && terms.length) highlight(document.getElementById(id + '-s' + secN), terms);
     var target = anchor ? document.getElementById(anchor) : (secN ? document.getElementById(id + '-s' + secN) : null);
-    if (target) setTimeout(function () { target.scrollIntoView({ block: 'start' }); }, 30);
+    if (target && target.nodeName === 'TR') target.classList.add('hit');
+    if (target) setTimeout(function () { target.scrollIntoView({ block: target.nodeName === 'TR' ? 'center' : 'start' }); }, 30);
     else window.scrollTo(0, 0);
   }
 
@@ -380,20 +459,40 @@
     });
   }
 
+  // How well a chapter as a whole fits the query: title, short name and keywords.
+  // A chapter fits when at least one word names it (title, short name, keywords) and every other word appears somewhere in it.
+  var chText = {};
+  function chapterText(id) {
+    if (!chText[id]) chText[id] = index.filter(function (e) { return e.ch === id; }).map(function (e) { return e.low; }).join(' ');
+    return chText[id];
+  }
+  function chapterFit(meta, terms, ms) {
+    var title = (meta.title + ' ' + meta.short).toLowerCase(), kw = (meta.keywords || []).join(' | ').toLowerCase(), fit = 0, named = false;
+    for (var i = 0; i < terms.length; i++) {
+      if (ms[i](title)) { fit += 3; named = true; }
+      else if (ms[i](kw)) { fit += 2; named = true; }
+      else if (!ms[i](chapterText(meta.id))) return 0;
+    }
+    return named ? fit : 0;
+  }
   function search(q) {
-    var terms = q.toLowerCase().split(/\s+/).filter(function (t) { return t.length > 1; });
-    if (!terms.length) return { terms: [], hits: [] };
-    var hits = [];
+    var terms = q.toLowerCase().replace(/[?,]/g, ' ').split(/\s+/).filter(function (t) { return t.length > 1; });
+    if (!terms.length) return { terms: [], hits: [], chs: [], hl: [] };
+    var ms = terms.map(matcher), fits = {}, hits = [];
+    book.chapters.forEach(function (c) { var f = chapterFit(c, terms, ms); if (f) fits[c.id] = f; });
     index.forEach(function (e) {
-      if (!terms.every(function (t) { return e.low.indexOf(t) >= 0; })) return;
-      var score = 0;
-      terms.forEach(function (t) { if (e.lowTitle.indexOf(t) >= 0) score += 5; score += Math.min(5, e.low.split(t).length - 1); });
-      var meta = chapters[e.ch].meta;
-      if ((meta.keywords || []).some(function (k) { return terms.indexOf(k.toLowerCase()) >= 0; })) score += 2;
+      var fit = fits[e.ch] || 0;
+      if (!ms.every(function (m) { return m(e.low); }) && !(fit && e.sec === '1' && !e.id)) return;
+      var score = fit * 3;
+      terms.forEach(function (t, i) { if (ms[i](e.lowTitle)) score += 5; score += Math.min(5, e.low.split(t).length - 1); });
+      if (fit && e.sec === '1') score += 4;
       hits.push({ e: e, score: score });
     });
     hits.sort(function (a, b) { return b.score - a.score; });
-    return { terms: terms, hits: hits.slice(0, 40) };
+    var chs = Object.keys(fits).sort(function (a, b) {
+      var ca = commonIds().indexOf(a) >= 0 ? 1 : 0, cb = commonIds().indexOf(b) >= 0 ? 1 : 0;
+      return fits[b] - fits[a] || cb - ca; }).slice(0, 5);
+    return { terms: terms, hits: hits.slice(0, 60), chs: chs, hl: hlTerms(terms) };
   }
 
   function snippet(text, terms) {
@@ -416,15 +515,22 @@
         res.innerHTML = '<div class="hint-row">' + ['metformin', 'eGFR', 'emergency', 'Ramadan', 'potassium', 'amlodipine', 'pregnancy'].map(function (w) { return '<button class="chip" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>';
         return;
       }
-      var ch = MC ? MC.list.filter(function (c) { var hay = (c.name + ' ' + c.short + ' ' + c.about).toLowerCase(); return r.terms.length && r.terms.every(function (t) { return hay.indexOf(t) >= 0; }); }).slice(0, 4) : [];
+      var cms = r.terms.map(matcher);
+      var ch = MC ? MC.list.filter(function (c) { var hay = (c.name + ' ' + c.short + ' ' + c.about).toLowerCase(); return r.terms.length && cms.every(function (m) { return m(hay); }); }).slice(0, 4) : [];
+      var chHtml = r.chs.length ? '<div class="ch-list res-chs">' + r.chs.map(function (id) { var m = chapters[id].meta; return chapterRow(m, groupTitle(m.group)); }).join('') + '</div>' : '';
+      var dts = r.terms.filter(function (t) { return t.length >= 4; }), dHit = {};
+      var drugHtml = drugs.filter(function (d) {
+        if (dHit[d.low + d.ch] || !dts.some(function (t) { return d.low.indexOf(t) === 0; })) return false; dHit[d.low + d.ch] = 1; return true; }).slice(0, 4).map(function (d) {
+        return '<a class="res res-drug" href="#' + d.ch + '-s4" data-anchor="' + esc(d.row) + '" data-row="1"><div class="res-path">Dose · ' + esc(chapters[d.ch].meta.title) + '</div><div class="res-h">' + esc(d.name) + '</div></a>'; }).join('');
       var calcHtml = ch.map(function (c) { return '<a class="res res-calc" href="#calc/' + c.id + '"><div class="res-path">Calculator</div><div class="res-h">' + esc(c.name) + '</div><div class="res-snip">' + esc(c.about) + '</div></a>'; }).join('');
+      calcHtml = chHtml + drugHtml + calcHtml;
       if (!r.hits.length && calcHtml) { res.innerHTML = calcHtml; return; }
       if (!r.hits.length) { res.innerHTML = '<p class="empty">Nothing found for “' + esc(inp.value) + '”. Try a generic drug name or a shorter word.</p>'; return; }
       res.innerHTML = calcHtml + r.hits.map(function (h) {
         var e = h.e, m = chapters[e.ch].meta, labels = book.sectionLabels || {};
         var path = m.title + (/^\d+$/.test(e.sec) && e.sec !== '0' ? ' · ' + e.sec + ' ' + (labels[e.sec] || e.secTitle) : ' · About');
         return '<a class="res" href="#' + e.ch + '-s' + e.sec + '" data-anchor="' + (e.id || '') + '"><div class="res-path">' + esc(path) + '</div>' +
-          '<div class="res-h">' + esc(e.title) + '</div><div class="res-snip">' + snippet(e.text, r.terms) + '</div></a>';
+          '<div class="res-h">' + esc(e.title) + '</div><div class="res-snip">' + snippet(e.text, r.hl) + '</div></a>';
       }).join('');
     }
     inp.value = lastQuery; inp.addEventListener('input', run); run();
@@ -432,7 +538,7 @@
       var w = e.target.closest('[data-w]'); if (w) { inp.value = w.dataset.w; run(); return; }
       var a = e.target.closest('.res'); if (!a || a.classList.contains('res-calc')) return;
       e.preventDefault();
-      pending = { anchor: a.dataset.anchor || null, terms: search(inp.value).terms };
+      pending = { anchor: a.dataset.anchor || null, terms: a.dataset.row ? [] : search(inp.value).hl };
       location.hash = a.getAttribute('href').slice(1);
     });
     setTimeout(function () { inp.focus(); }, 50);
@@ -468,9 +574,20 @@
     [/partial Mayo|Mayo score/, 'pmayo'], [/Ganzoni/, 'ganzoni'], [/\bAUDIT(-C)?\b/, 'audit'], [/NEWS2/, 'news2'], [/qSOFA/, 'qsofa'], [/Blatchford/, 'gbs'], [/Rockall/, 'rockall'],
     [/Harvey[–-]Bradshaw/, 'hbi'], [/Burch[–-]Wartofsky/, 'bws'], [/FINDRISC/, 'findrisc'], [/HEART score/, 'heart'], [/TIMI (risk )?score/, 'timi'], [/Maddrey/, 'maddrey'], [/LRINEC/, 'lrinec'], [/CIWA/, 'ciwa'], [/ROSIER/, 'rosier']
   ];
+  var calcRankCache = {};
+  function calcMentions(c, chId) {
+    var ch = chapters[chId]; if (!ch) return 0;
+    var key = chId + ':' + c.id; if (key in calcRankCache) return calcRankCache[key];
+    var text = ch.sections.map(function (s) { return s.subs.map(function (x) { return x.title + ' ' + x.text; }).join(' '); }).join(' ');
+    var n = 0, res = CALC_LINKS.filter(function (r) { return r[1] === c.id; }).map(function (r) { return new RegExp(r[0].source, 'g'); });
+    if (c.short.length > 2 && !/^(units|osmolality)$/i.test(c.short)) res.push(new RegExp('(^|[^A-Za-z0-9])' + c.short.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9])', 'g'));
+    res.forEach(function (re) { n += (text.match(re) || []).length; });
+    return (calcRankCache[key] = n);
+  }
   function calcsFor(chId) {
     return MC ? MC.list.filter(function (c) { return c.chapters.indexOf(chId) >= 0; })
-      .sort(function (a, b) { return a.chapters.indexOf(chId) - b.chapters.indexOf(chId); }) : [];
+      .map(function (c, i) { return { c: c, n: calcMentions(c, chId), i: i }; })
+      .sort(function (a, b) { return b.n - a.n || a.i - b.i; }).map(function (x) { return x.c; }) : [];
   }
   function linkCalcs(box, chId) {
     if (!MC) return;
@@ -518,8 +635,10 @@
     if (recent.length) h += '<div class="eyebrow">Recently used</div><div class="recent">' + recent.slice(0, 6).map(function (id) { return '<a class="chip" href="#calc/' + id + '">' + esc(MC.byId[id].short) + '</a>'; }).join('') + '</div>';
     h += '<div id="cl"></div>';
     view.innerHTML = h;
+    var TOP = ['egfr', 'crcl', 'bmi', 'curb65', 'chadsva', 'wellsdvt', 'hba1c', 'heart', 'centor', 'phq9', 'gad7', 'fib4', 'qsofa', 'edd'].filter(function (id) { return MC.byId[id]; });
     function draw(q) {
       q = (q || '').toLowerCase().trim(); var out = '';
+      if (!q && TOP.length) out += '<div class="eyebrow">Most used in OPD</div><div class="ch-list">' + TOP.map(function (id) { return calcRow(MC.byId[id]); }).join('') + '</div>';
       MC.cats.forEach(function (cat) {
         var list = MC.list.filter(function (c) {
           if (c.cat !== cat[0]) return false;

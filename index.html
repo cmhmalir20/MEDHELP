@@ -271,6 +271,12 @@ body.is-home .topbar { box-shadow: none; }
 .ch-calcs-k svg { width: 16px; height: 16px; }
 .ch-calcs .chip, .recent.wrap .chip { text-decoration: none; color: var(--accent); font-size: .8rem; padding: 4px 10px; }
 .recent.wrap { flex-wrap: wrap; }
+.recent.common .chip { color: var(--ink); font-size: .86rem; padding: 6px 12px; }
+.recent.common .chip-all { color: var(--accent); font-weight: 600; }
+.eb-link { float: right; text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 600; text-decoration: none; font-size: .8rem; }
+.chip-more { color: var(--muted); font-size: .8rem; padding: 4px 10px; cursor: pointer; }
+tr.hit > td { background: var(--accent-soft); }
+.res-chs { margin-bottom: 12px; }
 .calc-row .ch-code { font-size: .7rem; width: 72px; padding: 6px 2px; }
 .calc-about { color: var(--muted); margin: 6px 0 0; font-size: .92rem; }
 .calc-form { display: grid; gap: 8px; margin-top: 14px; }
@@ -337,7 +343,7 @@ body.in-calc main { padding-bottom: 170px; }
     <button class="icon-btn" id="backBtn" aria-label="Back" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
     </button>
-    <h1 id="barTitle"><span class="brand"><b>MED</b><i>HELP</i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span><span class="sub">OPD guide for medical officers</span></h1>
+    <h1 id="barTitle"><span class="brand"><b>MED</b><i>HELP</i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span><span class="sub">Adult OPD guide for medical officers</span></h1>
     <button class="icon-btn" id="setBtn" aria-label="Reading settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
     </button>
@@ -374,7 +380,7 @@ body.in-calc main { padding-bottom: 170px; }
       <div class="seg" id="fsSeg"><button data-fs="14">Small</button><button data-fs="16">Normal</button><button data-fs="18">Large</button><button data-fs="20">X-large</button></div></div>
     <div class="set-row"><span>Theme</span>
       <div class="seg" id="thSeg"><button data-th="system">System</button><button data-th="light">Light</button><button data-th="dark">Dark</button></div></div>
-    <p class="about" id="aboutText">MEDHELP: OPD guide for medical officers.</p>
+    <p class="about" id="aboutText">MEDHELP: adult OPD guide for medical officers.</p>
   </div>
 </div>
 
