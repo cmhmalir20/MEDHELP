@@ -264,7 +264,7 @@
 
   C.push({
     id: 'qtc', name: 'Corrected QT interval (QTc)', short: 'QTc', cat: 'heart',
-    chapters: ['af', 'malaria', 'depression', 'cap', 'typhoid', 'cpa', 'drtb', 'longqt', 'syncope', 'bronchiectasis', 'svt'],
+    chapters: ['af', 'malaria', 'depression', 'gad', 'dengue', 'cap', 'typhoid', 'cpa', 'drtb', 'longqt', 'syncope', 'bronchiectasis', 'svt'],
     about: 'Corrects the measured QT for heart rate before giving QT-prolonging drugs (macrolides, quinolones, antimalarials, citalopram, ondansetron).',
     fields: [num('qt', 'Measured QT', { unit: 'ms', min: 200, max: 700 }), num('hr', 'Heart rate', { unit: 'beats/min', min: 30, max: 200 }), SEX],
     compute: function (v) {
@@ -575,7 +575,7 @@
 
   C.push({
     id: 'gcs', name: 'Glasgow Coma Scale', short: 'GCS', cat: 'brain',
-    chapters: ['malaria', 'typhoid', 'stroke', 'epilepsy'],
+    chapters: ['malaria', 'dengue', 'typhoid', 'stroke', 'epilepsy'],
     about: 'Level of consciousness. A low GCS in malaria, typhoid or after a seizure means emergency admission.',
     fields: [sel('e', 'Eye opening', [['Spontaneous', 4], ['To sound', 3], ['To pressure', 2], ['None', 1]]),
       sel('vb', 'Verbal response', [['Oriented', 5], ['Confused', 4], ['Words', 3], ['Sounds', 2], ['None', 1]]),
@@ -615,7 +615,7 @@
     'Moving or speaking so slowly that other people could have noticed, or the opposite: being so fidgety or restless that you have been moving around a lot more than usual', 'Thoughts that you would be better off dead, or of hurting yourself in some way'];
   C.push({
     id: 'phq9', name: 'PHQ-9 (depression severity)', short: 'PHQ-9', cat: 'mind',
-    chapters: ['depression', 'insomnia', 'ibs', 'posttb', 'panic'],
+    chapters: ['depression', 'gad', 'insomnia', 'ibs', 'posttb', 'panic'],
     about: 'Nine questions about the last 2 weeks. Grades severity and tracks response; it does not make the diagnosis on its own.',
     fields: [head('Over the last 2 weeks, how often has the patient been bothered by:')].concat(PHQ.map(function (q, i) { return sel('q' + (i + 1), (i + 1) + '. ' + q, FREQ); })),
     compute: function (v) {
@@ -636,7 +636,7 @@
     'Being so restless that it is hard to sit still', 'Becoming easily annoyed or irritable', 'Feeling afraid as if something awful might happen'];
   C.push({
     id: 'gad7', name: 'GAD-7 (anxiety severity)', short: 'GAD-7', cat: 'mind',
-    chapters: ['depression', 'insomnia', 'ibs', 'panic'],
+    chapters: ['gad', 'depression', 'insomnia', 'ibs', 'panic'],
     about: 'Seven questions about the last 2 weeks to grade generalised anxiety and track change.',
     fields: [head('Over the last 2 weeks, how often has the patient been bothered by:')].concat(GAD.map(function (q, i) { return sel('g' + (i + 1), (i + 1) + '. ' + q, FREQ); })),
     compute: function (v) {
@@ -1157,7 +1157,7 @@
     formula: 'ABI = ankle systolic pressure ÷ higher brachial systolic pressure.', source: 'Aboyans V et al. Measurement and interpretation of the ankle-brachial index: AHA scientific statement. Circulation 2012;126:2890–909.',
     examples: [{ in: { arm: 140, ank: 112 }, out: '0.80', note: 'Hand calculation: 112 ÷ 140 = 0.80 (PAD)' }] });
 
-  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid', 'ugib'],
+  C.push({ id: 'map', name: 'Mean arterial pressure and shock index', short: 'MAP', cat: 'acute', chapters: ['cap', 'malaria', 'dengue', 'typhoid', 'ugib'],
     about: 'Mean arterial pressure, with the shock index if you add the pulse.',
     fields: [num('sbp', 'Systolic BP', { unit: 'mmHg', min: 30, max: 300 }), num('dbp', 'Diastolic BP', { unit: 'mmHg', min: 10, max: 200 }), num('hr', 'Pulse', { unit: 'beats/min', min: 20, max: 250, opt: true })],
     compute: function (v) { var m = (v.sbp + 2 * v.dbp) / 3, b = bandOf(this.bands, m), x = [];
@@ -1211,7 +1211,7 @@
     formula: 'Four items scored 0–2.', source: 'Lo GK et al. Evaluation of pretest clinical score (4 T\'s) for the diagnosis of heparin-induced thrombocytopenia. J Thromb Haemost 2006;4:759–65. ASH 2018 HIT guideline.',
     examples: [{ in: { f1: 2, f2: 2, f3: 0, f4: 1 }, out: 5, note: 'Lo 2006: intermediate' }] });
 
-  C.push({ id: 'anc', name: 'Absolute neutrophil count', short: 'ANC', cat: 'blood', chapters: ['ra', 'uc', 'crohns', 'thyroid'],
+  C.push({ id: 'anc', name: 'Absolute neutrophil count', short: 'ANC', cat: 'blood', chapters: ['ra', 'uc', 'crohns', 'hyperthyroid'],
     about: 'Neutrophil count from the white cell count and differential. Used for DMARD, antithyroid and chemotherapy safety checks.',
     fields: [num('wbc', 'White cell count', { unit: '×10⁹/L', alt: [['/µL', 0.001]], min: 0, max: 500 }), num('neu', 'Neutrophils (segmented)', { unit: '%', min: 0, max: 100 }), num('band', 'Band forms', { unit: '%', min: 0, max: 100, opt: true })],
     compute: function (v) { var a = v.wbc * ((v.neu + (+v.band || 0)) / 100), b = bandOf(this.bands, a); return { v: f(a, 2), u: '×10⁹/L', lvl: b[4], h: b[3].split(':')[0], t: b[3], x: [] }; },
@@ -1451,7 +1451,7 @@
     ['Have you or someone else been injured because of your drinking?', [['No', 0], ['Yes, but not in the last year', 2], ['Yes, during the last year', 4]]],
     ['Has anyone been concerned about your drinking or suggested you cut down?', [['No', 0], ['Yes, but not in the last year', 2], ['Yes, during the last year', 4]]]];
   var AFREQ = [['Never', 0], ['Less than monthly', 1], ['Monthly', 2], ['Weekly', 3], ['Daily or almost daily', 4]];
-  scored({ id: 'audit', name: 'AUDIT (alcohol use)', short: 'AUDIT', cat: 'mind', chapters: ['cld', 'masld', 'depression', 'gout', 'insomnia', 'alcohol', 'hcc'], max: 40, ids: AUD.map(function (q, i) { return 'au' + (i + 1); }),
+  scored({ id: 'audit', name: 'AUDIT (alcohol use)', short: 'AUDIT', cat: 'mind', chapters: ['cld', 'masld', 'depression', 'gad', 'gout', 'insomnia', 'alcohol', 'hcc'], max: 40, ids: AUD.map(function (q, i) { return 'au' + (i + 1); }),
     about: 'WHO Alcohol Use Disorders Identification Test. Ten questions; a standard drink is about 10 g of alcohol.',
     fields: AUD.map(function (q, i) { return sel('au' + (i + 1), (i + 1) + '. ' + q[0], q[1] || AFREQ); }),
     bands: [[0, 8, '0–7', 'Low risk: alcohol education', 'ok'], [8, 16, '8–15', 'Hazardous drinking: simple advice', 'warn'], [16, 20, '16–19', 'Harmful drinking: brief counselling and follow-up', 'bad'], [20, I, '20–40', 'Possible dependence: refer for assessment; plan safe withdrawal', 'bad']],
@@ -1558,7 +1558,7 @@
     formula: 'Investigate if any of 6 criteria.', source: 'Perry JJ et al. Clinical decision rules to rule out subarachnoid hemorrhage for acute headache. JAMA 2013;310:1248–55.',
     examples: [{ in: { s5: 1 }, out: 1, note: 'Perry 2013: investigate' }] });
 
-  C.push({ id: 'news2', name: 'NEWS2 (early warning score)', short: 'NEWS2', cat: 'acute', chapters: ['cap', 'malaria', 'typhoid', 'cellulitis', 'copd'],
+  C.push({ id: 'news2', name: 'NEWS2 (early warning score)', short: 'NEWS2', cat: 'acute', chapters: ['cap', 'malaria', 'dengue', 'typhoid', 'cellulitis', 'copd'],
     about: 'Spots the deteriorating adult from routine observations; also guides urgency of referral from OPD.',
     fields: [num('rr', 'Respiratory rate', { unit: '/min', min: 0, max: 80 }), sel('sc', 'SpO₂ scale', [['Scale 1 (most patients)', 1], ['Scale 2 (hypercapnic failure, target 88–92%)', 2]], { def: 1 }),
       num('sat', 'SpO₂', { unit: '%', min: 50, max: 100 }), yn('o2', 'On supplemental oxygen', 2), num('sbp', 'Systolic BP', { unit: 'mmHg', min: 30, max: 300 }), num('hr', 'Pulse', { unit: '/min', min: 0, max: 250 }),
@@ -1633,7 +1633,7 @@
     formula: 'HOMA-IR = fasting glucose (mg/dL) × fasting insulin (µU/mL) ÷ 405.', source: 'Matthews DR et al. Homeostasis model assessment. Diabetologia 1985;28:412–9.',
     examples: [{ in: { glu: 90, ins: 10 }, out: '2.22', note: 'Matthews 1985: 900 ÷ 405 = 2.22' }] });
 
-  C.push({ id: 'bws', name: 'Burch–Wartofsky score (thyroid storm)', short: 'Burch–Wartofsky', cat: 'endo', chapters: ['thyroid'],
+  C.push({ id: 'bws', name: 'Burch–Wartofsky score (thyroid storm)', short: 'Burch–Wartofsky', cat: 'endo', chapters: ['hyperthyroid'],
     about: 'Likelihood of thyroid storm in a thyrotoxic patient.',
     fields: [sel('t', 'Temperature', [['Below 37.2°C (99°F)', 0], ['37.2–37.7°C (99–99.9°F)', 5], ['37.8–38.2°C (100–100.9°F)', 10], ['38.3–38.8°C (101–101.9°F)', 15], ['38.9–39.4°C (102–102.9°F)', 20], ['39.5–39.9°C (103–103.9°F)', 25], ['40°C (104°F) or more', 30]]),
       sel('cns', 'Central nervous system', [['Absent', 0], ['Mild agitation', 10], ['Delirium, psychosis or extreme lethargy', 20], ['Seizure or coma', 30]]),

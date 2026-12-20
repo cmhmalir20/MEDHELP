@@ -44,7 +44,18 @@
   function tIcon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + TOOL_ICON[k] + '</svg>'; }
 
   // Conditions most often seen in adult OPD. chapters.json can override this with "common": [ids].
-  var COMMON_DEFAULT = ['t2dm', 'htn', 'urti', 'cystitis', 'gerd', 'diarrhoea', 'typhoid', 'malaria', 'asthma', 'lbp', 'dyspepsia', 'ida', 'copd', 'cap', 'kneeoa', 'thyroid', 'lipid', 'ihd', 'migraine', 'depression', 'fungal', 'tb'];
+  var COMMON_DEFAULT = ['t2dm', 'htn', 'urti', 'cystitis', 'gerd', 'diarrhoea', 'typhoid', 'malaria', 'dengue', 'asthma', 'lbp', 'dyspepsia', 'ida', 'copd', 'cap', 'kneeoa', 'hypothyroid', 'lipid', 'ihd', 'migraine', 'depression', 'gad', 'fungal', 'tb', 'hyperthyroid', 'haemorrhoids'];
+  // Chapters that were split or renamed: old id -> new id, so old links, saved sections and recent lists keep working.
+  var MOVED = { thyroid: 'hypothyroid', rectal: 'haemorrhoids', hepae: 'hepa' };
+  function movedId(id) { return !chapters[id] && MOVED[id] && chapters[MOVED[id]] ? MOVED[id] : id; }
+  function migrateStore() {
+    var r = store.get('recent', []), r2 = r.map(movedId).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    if (r2.join() !== r.join()) store.set('recent', r2);
+    var s = store.get('saved', []), s2 = s.map(function (k) { var i = k.indexOf(':'); return i < 0 ? movedId(k) : movedId(k.slice(0, i)) + k.slice(i); });
+    if (s2.join() !== s.join()) store.set('saved', s2.filter(function (x, i, a) { return a.indexOf(x) === i; }));
+    var l = store.get('last', null);
+    if (l && l.id && movedId(l.id) !== l.id) store.set('last', { id: movedId(l.id), sec: null });
+  }
   function commonIds() { return ((book && book.common) || COMMON_DEFAULT).filter(function (id) { return chapters[id]; }); }
   function groupTitle(id) { var g = (book.groups || []).filter(function (x) { return x.id === id; })[0]; return g ? g.title : ''; }
   // Short forms doctors type, mapped to words used in the chapters. Matched as whole words.
@@ -54,7 +65,7 @@
     dvt: ['deep vein'], pe: ['pulmonary embol'], vte: ['thromboembolism'], ckd: ['chronic kidney'], aki: ['acute kidney'], copd: ['copd', 'chronic obstructive'], gerd: ['reflux'], gord: ['reflux'],
     pud: ['peptic ulcer'], ugib: ['upper gastrointestinal bleed'], ibs: ['irritable bowel'], ibd: ['crohn', 'ulcerative colitis'], tb: ['tuberculosis'], ptb: ['tuberculosis'], urti: ['upper respiratory', 'common cold'],
     uri: ['upper respiratory'], cap: ['pneumonia'], lbp: ['back pain'], oa: ['osteoarthritis'], ra: ['rheumatoid'], sle: ['lupus'], ida: ['iron deficiency'], b12: ['b12', 'cobalamin'],
-    bph: ['prostat'], oab: ['overactive bladder'], osa: ['sleep apnoea'], gad: ['anxiety'], tia: ['transient ischaemic'], cva: ['stroke'], uc: ['ulcerative colitis'], hcv: ['hepatitis c'], hbv: ['hepatitis b'],
+    bph: ['prostat'], oab: ['overactive bladder'], osa: ['sleep apnoea'], gad: ['anxiety'], anxiety: ['anxiety', 'worry'], piles: ['haemorrhoid'], hemorrhoids: ['haemorrhoid'], hav: ['hepatitis a'], hev: ['hepatitis e'], jaundice: ['jaundice', 'hepatitis'], hypothyroidism: ['hypothyroid'], hyperthyroidism: ['hyperthyroid', 'thyrotoxicosis'], graves: ['graves', 'thyrotoxicosis'], dhf: ['dengue'], tia: ['transient ischaemic'], cva: ['stroke'], uc: ['ulcerative colitis'], hcv: ['hepatitis c'], hbv: ['hepatitis b'],
     sob: ['breathless'], dyspnoea: ['breathless'], fever: ['fever', 'febrile'], loosemotion: ['diarrhoea'], loose: ['diarrhoea'], diarrhea: ['diarrhoea'], anemia: ['anaemia'], edema: ['oedema'], pain: ['pain'],
     paracetamol: ['paracetamol', 'acetaminophen'], acetaminophen: ['paracetamol']
   };
@@ -230,6 +241,7 @@
       document.getElementById('aboutText').textContent = book.chapters.length + ' chapters for adult patients (18 years and over).';
       book.chapters.forEach(function (c) { if (res.md[c.id] != null) buildChapter(c, res.md[c.id]); });
       book.chapters = book.chapters.filter(function (c) { return chapters[c.id]; });
+      migrateStore();
     });
   }
 
@@ -771,6 +783,7 @@
     if (h === 'saved') return renderSaved();
     if (h === 'admin' && window.OPDAuth && window.OPDAuth.isAdmin()) { setBar('Admin', 'Approve doctors and update chapters', true); setTab('admin'); return window.OPDAuth.renderAdmin(view); }
     var m = h.match(/^([a-z0-9]+?)(?:-s(\d+))?$/);
+    if (m && !chapters[m[1]] && movedId(m[1]) !== m[1]) { location.replace('#' + movedId(m[1])); return; }
     if (m && chapters[m[1]]) {
       var p = pending; pending = null;
       return renderChapter(m[1], m[2] || null, p && p.anchor, p && p.terms);
