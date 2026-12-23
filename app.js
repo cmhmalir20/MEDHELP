@@ -41,7 +41,6 @@
   };
   function gIcon(id) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (GROUP_ICON[id] || GROUP_ICON.mental) + '</svg>'; }
   var TOOL_ICON = {
-    flags: '<path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4M12 17h.01"/>',
     drugs: '<rect x="3.5" y="9" width="17" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="M9.2 8.6l5.6 8"/>',
     chapters: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v14a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 17V5.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v14a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 17V5.5z"/>',
     saved: '<path d="M6 4h12v16l-6-4-6 4z"/>'
@@ -212,10 +211,8 @@
   }
 
 
-  /* ---------- Cross-chapter tools: drug dose index and red flags ---------- */
+  /* ---------- Cross-chapter tools: drug dose index ---------- */
   var drugs = [];   // { name, low, ch }
-  var flags = [];   // { ch, finding, action }
-  var FLAG_RE = /emergency|immediately|transfer|same[- ]day|urgent|refer now|admit|sepsis|anaphylaxis|call 1122|\bED\b/i;
   // Medicine name from the first cell of a dose-table row, cleaned for the A–Z list. Returns '' for rows that are not one medicine.
   // Table rows that are not one medicine, and other spellings of the same medicine, for the Drug doses list.
   var DRUG_NOT = /^(why\b|precautions|limits|individuali[sz]e|specialist|patch|gum|lozenge|interactions|cirrhosis|suspected|decolonisation|cpap|glucose-lowering|antibiotics|biologics|smoking cessation|antihypertensives|systemic steroids)\b|\?$/i;
@@ -250,88 +247,15 @@
   function cellText(td) { return td ? td.textContent.replace(/\s+/g, ' ').trim() : ''; }
   function collectTools(meta, sections) {
     drugs = drugs.filter(function (d) { return d.ch !== meta.id; });
-    flags = flags.filter(function (f) { return f.ch !== meta.id; });
     sections.forEach(function (s) {
-      if (s.n !== '1' && s.n !== '4') return;   // only triage and dose sections feed these tools
+      if (s.n !== '4') return;   // only the dose section feeds the drug list
       var box = document.createElement('div'); box.innerHTML = s.html;
-      if (s.n === '4') {
-        box.querySelectorAll('tr[data-drug]').forEach(function (tr) {
-          var name = tr.getAttribute('data-drug');
-          drugs.push({ name: name, low: name.toLowerCase(), ch: meta.id, row: tr.id });
-        });
-      }
-      if (s.n === '1') collectFlags(meta, box);
-    });
-  }
-  // Urgency tiers used on the Red flags screen. Emergency = transfer now; Same day = hospital or specialist today; Soon = within days.
-  var TIER_SOON = /\(days\)|within (a few |\d+[–-]?\d* )?days|same[- ]week|this week|within \d+ weeks?|\bsoon\b/i;
-  var TIER_EMERG = /emergency|transfer|immediately|ambulance|call 1122|resuscitat|\bICU\b|\bED\b|anaphylaxis|send immediately|critical care/i;
-  var TIER_SAME = /same[- ]day|today|admit|hospital|urgent|sepsis|refer now/i;
-  function tierOf(t) {
-    if (/urgent \(days\)/i.test(t)) return 1;
-    if (TIER_EMERG.test(t)) return 3;
-    var a = t.search(TIER_SAME), b = t.search(TIER_SOON);
-    return a < 0 && b < 0 ? 0 : b < 0 || (a >= 0 && a < b) ? 2 : 1;
-  }
-  var TIER_DEFAULT = { 3: 'Emergency transfer', 2: 'Same-day hospital or specialist review', 1: 'Refer soon' };
-  // Text of a node without evidence chips and reference numbers.
-  function plainText(n) { var c = n.cloneNode(true); c.querySelectorAll('.ev, sup').forEach(function (x) { x.remove(); }); return cellText(c); }
-  var TIER_NAME = { 3: 'Emergency', 2: 'Same day', 1: 'Soon' };
-  function cleanLabel(t) {
-    return t.replace(/\s+/g, ' ').replace(/\[[^\]]*\]/g, '').replace(/\b(if|when) (any|one) of (these|the following)( (is|are) present)?/i, '').replace(/\s*(if there is|if any)\s*$/i, '')
-      .replace(/[\s:.,]+$/, '').replace(/^\d+\s+/, '').trim();
-  }
-  // Red flags come from section 1: rows of triage tables, list items under an urgent heading or label, and urgent bold-labelled paragraphs.
-  function collectFlags(meta, box) {
-    var label = '', labelTier = 0, labelFresh = false, seen = {};
-    function add(finding, action, tier) {
-      finding = finding.replace(/\s+/g, ' ').replace(/\s*\[[^\]]*\]\s*$/, '').trim(); action = action.replace(/\s+/g, ' ').replace(/[.:]\s*$/, '').trim();
-      if (action.length > 80 || !action) action = TIER_DEFAULT[tier];
-      finding = finding.replace(/\s+([.,;:])/g, '$1'); if (/^[a-z][a-z]/.test(finding)) finding = finding.charAt(0).toUpperCase() + finding.slice(1);
-      if (!finding || !tier || /^(treat|manage|stable|continue)\b[^.]{0,20}\b(opd|outpatient)/i.test(action) || /^any .*(above|listed)/i.test(finding)) return;
-      var k = finding.toLowerCase(); if (seen[k]) return; seen[k] = 1;
-      flags.push({ ch: meta.id, finding: finding, action: action, tier: tier });
-    }
-    function setLabel(t) { label = cleanLabel(t); labelTier = tierOf(t); labelFresh = true; }
-    Array.prototype.slice.call(box.children).forEach(function (n) {
-      var tag = n.nodeName;
-      if (tag === 'H3' || tag === 'H4') { setLabel(n.textContent.replace(/\s*Calculate$/, '')); return; }
-      if (tag === 'P') {
-        var txt = plainText(n), st = n.firstElementChild;
-        if (st && st.nodeName === 'STRONG' && n.firstChild === st) {
-          var lab = plainText(st), rest = txt.slice(lab.length).replace(/^[\s:.–-]+/, '');
-          if (!rest) { setLabel(lab); return; }
-          if (tierOf(lab) && lab.length < 90) { add(rest, cleanLabel(lab), tierOf(lab)); labelFresh = false; return; }
-        }
-        if (/:\s*$/.test(txt) && txt.length < 220) { setLabel(txt); return; }
-        if (labelTier && labelFresh) add(txt, label, labelTier);
-        labelFresh = false; return;
-      }
-      if (tag === 'UL' || tag === 'OL') {
-        if (labelTier) n.querySelectorAll(':scope > li').forEach(function (li) { var t = plainText(li); add(t, label, labelTier === 2 && /same[- ]week|within (a few )?days/i.test(t) ? 1 : labelTier); });
-        labelFresh = false; return;
-      }
-      var table = tag === 'TABLE' ? n : n.querySelector && n.querySelector('table');
-      if (!table) { labelFresh = false; return; }
-      labelFresh = false;
-      var ths = table.querySelectorAll('thead th'), h0 = ths[0] ? plainText(ths[0]) : '', hAll = plainText(table.querySelector('thead') || table);
-      if (/dose|regimen|drug|component|medicine/i.test(hAll)) return;
-      var headTier = tierOf(h0) && !/^(setting|level|urgency|priority)\b/i.test(h0) ? tierOf(h0) : 0;
-      table.querySelectorAll('tbody tr').forEach(function (tr) {
-        var tds = tr.querySelectorAll('td'); if (tds.length < 2) return;
-        if (/^(setting|level|urgency|priority)\b/i.test(h0)) {
-          var lvl = plainText(tds[0]), last = tds.length > 2 ? plainText(tds[tds.length - 1]) : '', t = tierOf(lvl + ' ' + last);
-          add(plainText(tds[1]), lvl + (last ? ': ' + last : ''), t); return;
-        }
-        var fd = plainText(tds[0]), act = plainText(tds[tds.length - 1]), stg = tds[tds.length - 1].querySelector('strong');
-        if (fd.length < 14 || /^[\d≥≤<>]/.test(fd)) fd = (label ? label.replace(/\s*\(.*\)\s*$/, '') + ' ' : '') + fd;
-        if (headTier) { add(fd, cleanLabel(h0) + ': ' + act, Math.max(headTier, tierOf(act))); return; }
-        var t2 = tierOf(act); if (!t2) return;
-        add(fd, stg && stg.textContent.length > 6 ? stg.textContent : act, t2);
+      box.querySelectorAll('tr[data-drug]').forEach(function (tr) {
+        var name = tr.getAttribute('data-drug');
+        drugs.push({ name: name, low: name.toLowerCase(), ch: meta.id, row: tr.id });
       });
     });
   }
-
   function load() {
     // Secure build: secure/auth.js signs the user in and hands over chapters only after approval.
     var src = window.OPDAuth ? window.OPDAuth.load() :
@@ -342,7 +266,7 @@
         })).then(function () { return { book: b, md: md }; });
       });
     return src.then(function (res) {
-      book = res.book; chapters = {}; index = []; drugs = []; flags = []; calcRankCache = {}; chText = {}; vocab = null; metas = {}; ready = false;
+      book = res.book; chapters = {}; index = []; drugs = []; calcRankCache = {}; chText = {}; vocab = null; metas = {}; ready = false;
       document.getElementById('aboutText').textContent = book.chapters.length + ' chapters for adult patients (18 years and over).';
       book.chapters = book.chapters.filter(function (c) { return res.md[c.id] != null; });
       book.chapters.forEach(function (c) { metas[c.id] = c; });
@@ -371,10 +295,9 @@
     var pos = {}; list.forEach(function (c, i) { pos[c.id] = i; });
     index.sort(function (a, b) { return pos[a.ch] - pos[b.ch]; });
     drugs.sort(function (a, b) { return pos[a.ch] - pos[b.ch]; });
-    flags.sort(function (a, b) { return pos[a.ch] - pos[b.ch]; });
     var h = location.hash.replace(/^#/, '');
     if (!h) { var y = window.scrollY; route(); window.scrollTo(0, y); }
-    else if (h === 'drugs' || h === 'redflags' || h === 'saved') route();
+    else if (h === 'drugs' || h === 'saved') route();
     else if (h === 'search') { var q = document.getElementById('q'); if (q) q.dispatchEvent(new Event('input')); }
   }
   function notReady() { return '<p class="loading">Loading all chapters…</p>'; }
@@ -401,9 +324,9 @@
     var drugN = {}; drugs.forEach(function (d) { drugN[d.low] = 1; });
     var h = '<section class="hero"><h2>What do you need?</h2>' + searchField('homeSearch', 'Search a drug, dose, symptom…') + '</section>';
     h += '<div class="tools">' +
-      '<a class="tool t-flag" href="#redflags">' + tIcon('flags') + '<b>Red flags</b><span>' + (ready ? flags.length + ' danger signs' : 'Loading…') + '</span></a>' +
-      '<a class="tool" href="#drugs">' + tIcon('drugs') + '<b>Drug doses</b><span>' + (ready ? 'A–Z · ' + Object.keys(drugN).length + ' medicines' : 'Loading…') + '</span></a>' +
-      (MC ? '<a class="tool t-calc" href="#calc">' + tIcon('calc') + '<b>Calculators</b><span>' + MC.list.length + ' scores and formulas: CHA₂DS₂-VA, CURB-65, eGFR, Wells…</span></a>' : '') + '</div>';
+      (MC ? '<a class="tool t-calc" href="#calc">' + tIcon('calc') + '<b>Calculators</b><span>' + MC.list.length + ' scores</span></a>' : '') +
+      '<a class="tool t-drugs" href="#drugs">' + tIcon('drugs') + '<b>Drugs</b><span>' + (ready ? Object.keys(drugN).length + ' medicines' : 'Loading…') + '</span></a>' +
+      '<a class="tool" href="#chapters">' + tIcon('chapters') + '<b>Diseases</b><span>' + book.chapters.length + ' chapters</span></a></div>';
     if (last && ensureChapter(last.id)) {
       var lc = chapters[last.id], ls = lc.sections.filter(function (x) { return x.n === last.sec; })[0];
       h += '<a class="resume" href="#' + last.id + (last.sec ? '-s' + last.sec : '') + '"><span class="resume-k">Continue reading</span><span class="resume-t">' + esc(lc.meta.title) + '</span>' +
@@ -431,7 +354,7 @@
   }
 
   function renderChapters(groupId) {
-    setBar('Chapters', book.chapters.length + ' conditions', false); setTab('chapters');
+    setBar('Diseases', book.chapters.length + ' chapters', false); setTab('chapters');
     var g0 = groupId && book.groups.some(function (g) { return g.id === groupId; }) ? groupId : 'all';
     var h = '<nav class="chips filt" id="filt"><button class="chip' + (g0 === 'all' ? ' on' : '') + '" data-g="all">All</button>' +
       book.groups.filter(function (g) { return book.chapters.some(function (c) { return c.group === g.id; }); }).map(function (g) {
@@ -487,48 +410,6 @@
       e.preventDefault(); pending = { anchor: a.dataset.row, terms: [], row: true }; location.hash = a.getAttribute('href').slice(1);
     });
     window.scrollTo(0, 0);
-  }
-
-  function renderFlags() {
-    setBar('Red flags', 'Danger signs from each chapter’s triage section', true); setTab('home');
-    if (!ready) { view.innerHTML = notReady(); return; }
-    var com = commonIds(), g0 = 'all';
-    var order = book.chapters.slice().sort(function (a, b) {
-      var ia = com.indexOf(a.id), ib = com.indexOf(b.id);
-      if (ia >= 0 || ib >= 0) return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-      return a.title.localeCompare(b.title);
-    });
-    var h = searchField('fq', 'Filter: chest pain, fever, pregnancy…') +
-      '<nav class="chips filt" id="ffilt"><button class="chip on" data-g="all">All</button>' + book.groups.filter(function (g) {
-        return book.chapters.some(function (c) { return c.group === g.id && flags.some(function (f) { return f.ch === c.id; }); }); }).map(function (g) {
-        return '<button class="chip" data-g="' + esc(g.id) + '">' + esc(g.title) + '</button>'; }).join('') + '</nav>' +
-      '<p class="tool-note flag-note"><span class="tier t3">Emergency</span> transfer now. <span class="tier t2">Same day</span> hospital or specialist today. <span class="tier t1">Soon</span> within days. Tap a condition for its full triage section.</p><div id="fl"></div>';
-    view.innerHTML = h;
-    function draw() {
-      var q = document.getElementById('fq').value.toLowerCase().trim(), terms = q.split(/\s+/).filter(Boolean), out = '', n = 0;
-      var ms = terms.map(matcher);
-      order.forEach(function (c) {
-        if (g0 !== 'all' && c.group !== g0) return;
-        var head = (c.title + ' ' + c.short).toLowerCase();
-        var list = flags.filter(function (f) {
-          if (f.ch !== c.id) return false;
-          var low = head + ' ' + (f.finding + ' ' + f.action).toLowerCase();
-          return ms.every(function (m) { return m(low); });
-        });
-        if (!list.length) return; n += list.length;
-        list = list.slice().sort(function (a, b) { return b.tier - a.tier; });
-        out += '<section class="rf"><a class="rf-h" href="#' + c.id + '-s1"><span class="ch-code">' + esc(c.short) + '</span><b>' + esc(c.title) + '</b>' + ICON_CHEV + '</a><ul>' +
-          list.map(function (f) { return '<li><span class="rf-f">' + esc(f.finding) + '</span><span class="rf-a"><span class="tier t' + f.tier + '">' + TIER_NAME[f.tier] + '</span>' + esc(f.action) + '</span></li>'; }).join('') +
-          '<li class="rf-more"><a href="#' + c.id + '-s1">Full triage section</a></li></ul></section>';
-      });
-      document.getElementById('fl').innerHTML = out || '<p class="empty">No red flag matches “' + esc(q) + '”.</p>';
-    }
-    document.getElementById('fq').addEventListener('input', draw);
-    document.getElementById('ffilt').addEventListener('click', function (e) {
-      var b = e.target.closest('.chip'); if (!b) return; g0 = b.dataset.g;
-      document.querySelectorAll('#ffilt .chip').forEach(function (c) { c.classList.toggle('on', c === b); }); draw();
-    });
-    draw(); window.scrollTo(0, 0);
   }
 
   /* ---------- Report a problem (sign-in build only: reports go to the editor's Admin tab) ---------- */
@@ -1007,7 +888,6 @@
     if (!h) return renderHome();
     if (h === 'chapters' || h.indexOf('chapters:') === 0) return renderChapters(h.split(':')[1]);
     if (h === 'drugs') return renderDrugs();
-    if (h === 'redflags') return renderFlags();
     if (h === 'calc') return renderCalcList();
     if (h.indexOf('calc/') === 0) return renderCalc(h.slice(5));
     if (h === 'search') return renderSearch();
