@@ -120,11 +120,13 @@
   }
   // One read per launch when nothing changed: book/meta carries a content version; chapters come from the
   // device cache when the version matches, and from the server only after a new upload (or if the cache is incomplete).
+  var lastBook = null;   // chapter list from the last content load, for the Admin review-date list
   function fetchContent() {
     var empty = { book: { bookTitle: 'MEDHELP', bookSubtitle: 'Adult OPD guide for medical officers', sectionLabels: {}, groups: [], chapters: [] }, md: {} };
     return db.collection('book').doc('meta').get().then(function (meta) {
       if (!meta.exists) return empty;
       var data = meta.data(), book = JSON.parse(data.json), ver = String(data.version || ''), key = 'opd.contentVersion';
+      lastBook = book;
       var ids = book.chapters.map(function (c) { return c.id; });
       function pack(qs) { var md = {}; qs.forEach(function (d) { md[d.id] = d.data().md; }); return { book: book, md: md }; }
       function server() { return db.collection('chapters').get().then(function (qs) { try { if (ver) localStorage.setItem(key, ver); } catch (e) { /* no storage */ } return pack(qs); }); }
@@ -136,10 +138,16 @@
       }, server);
     });
   }
+  // The upload date of the content the doctor was reading, so a report can be matched to the text it is about.
+  function contentStamp() {
+    var v = null; try { v = localStorage.getItem('opd.contentVersion'); } catch (e) { /* no storage */ }
+    var d = v && /^\d{12,}$/.test(v) ? new Date(+v) : null;
+    return d ? ' · content uploaded ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  }
   function report(x) {
     if (!user) return Promise.reject(new Error('not signed in'));
     return db.collection('reports').add({ uid: user.uid, email: user.email || '', name: user.displayName || '', ch: String(x.ch), chTitle: String(x.chTitle || ''), sec: String(x.sec),
-      secTitle: String(x.secTitle || ''), version: String(x.version || ''), text: String(x.text).slice(0, 1500), createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      secTitle: String(x.secTitle || ''), version: String(x.version || '') + contentStamp(), text: String(x.text).slice(0, 1500), createdAt: firebase.firestore.FieldValue.serverTimestamp() });
   }
 
   function watermark(text) {
@@ -246,6 +254,7 @@
       h += '</div><div class="eyebrow">Chapters</div><div class="admin-box"><p>To add or update chapters, choose the content file you were sent (<b>content-bundle.json</b>). It replaces the chapters every doctor sees.</p>' +
         '<label class="btn btn-main file-btn">Choose content file<input type="file" id="bundle" accept=".json,application/json" hidden></label><p class="auth-msg" id="upMsg" role="status"></p></div></div>';
       h += '<div class="admin"><div class="eyebrow">Problem reports from doctors</div><div id="repList"><p class="loading">Loading reports…</p></div></div>';
+      h += reviewList();
       el.innerHTML = h;
       loadReports(document.getElementById('repList'));
       el.querySelectorAll('[data-uid]').forEach(function (b) {
@@ -259,6 +268,17 @@
     }, function (e) { el.innerHTML = '<p class="empty">' + esc(friendly(e)) + '</p>'; });
   }
 
+  // Chapters whose sources were last checked more than 12 months ago, oldest first. Shown only here, never to doctors.
+  function reviewList() {
+    var chs = (lastBook && lastBook.chapters) || [], cut = new Date(); cut.setFullYear(cut.getFullYear() - 1);
+    var due = chs.filter(function (c) { return c.checked && new Date(c.checked + 'T00:00:00') < cut; })
+      .sort(function (a, b) { return a.checked < b.checked ? -1 : 1; });
+    var oldest = chs.filter(function (c) { return c.checked; }).sort(function (a, b) { return a.checked < b.checked ? -1 : 1; })[0];
+    var body = due.length
+      ? '<div class="ch-list">' + due.map(function (c) { return '<div class="u-row"><div class="u-meta"><b><a href="#' + esc(c.id) + '">' + esc(c.title) + '</a></b><br><span class="ch-sub">Sources checked ' + esc(c.checked) + '</span></div></div>'; }).join('') + '</div>'
+      : '<p class="empty">No chapter is more than 12 months past its source check.' + (oldest ? ' Oldest check: ' + esc(oldest.title) + ', ' + esc(oldest.checked) + '.' : '') + '</p>';
+    return '<div class="admin"><div class="eyebrow">Chapters due for source review</div>' + body + '</div>';
+  }
   function loadReports(box) {
     db.collection('reports').orderBy('createdAt', 'desc').limit(100).get().then(function (qs) {
       if (qs.empty) { box.innerHTML = '<p class="empty">No reports yet.</p>'; return; }

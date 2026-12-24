@@ -178,6 +178,7 @@
       });
       linkCalcs(box, meta.id);
       if (s.n === '4') tagDrugRows(box, meta.id);
+      if (s.n === '12') collectBrands(box);
       // Contraindication matrix legend words get a colour band.
       box.querySelectorAll('td').forEach(function (td) {
         var m = td.textContent.trim().match(/^(Preferred|Acceptable|Caution|Hold|Avoid)\b/);
@@ -213,6 +214,19 @@
 
   /* ---------- Cross-chapter tools: drug dose index ---------- */
   var drugs = [];   // { name, low, ch }
+  var brands = {};  // brand name (lower case) -> generic, from each chapter's Pakistani brands table
+  function collectBrands(box) {
+    box.querySelectorAll('tr').forEach(function (tr) {
+      var td = tr.querySelectorAll('td'); if (td.length < 2) return;
+      var gen = td[0].textContent.trim().toLowerCase().replace(/\s*\(.*$/, '');
+      if (!/^[a-z][a-z -]+$/.test(gen) || gen.split(' ').length > 2) return;
+      td[1].innerHTML.split(/<br\s*\/?>/i).forEach(function (part) {
+        var m = part.match(/<strong>([^<]+)<\/strong>/); if (!m || /combination/i.test(part)) return;
+        var n = m[1].trim().toLowerCase();
+        if (/^[a-z][a-z0-9-]{2,}$/.test(n) && n !== gen && !brands[n] && !SYN[n]) brands[n] = gen.split(' ')[0];
+      });
+    });
+  }
   // Medicine name from the first cell of a dose-table row, cleaned for the A–Z list. Returns '' for rows that are not one medicine.
   // Table rows that are not one medicine, and other spellings of the same medicine, for the Drug doses list.
   var DRUG_NOT = /^(why\b|precautions|limits|individuali[sz]e|specialist|patch|gum|lozenge|interactions|cirrhosis|suspected|decolonisation|cpap|glucose-lowering|antibiotics|biologics|smoking cessation|antihypertensives|systemic steroids)\b|\?$/i;
@@ -441,7 +455,7 @@
     var rec = store.get('recent', []).filter(function (x) { return x !== id; }); rec.unshift(id); store.set('recent', rec.slice(0, 8));
     store.set('last', { id: id, sec: secN || null });
     var m = ch.meta, labels = book.sectionLabels || {};
-    setBar(m.title, groupTitle(m.group), true); setTab('home');
+    setBar(m.title, groupTitle(m.group), true); setTab('chapters');
     var saved = store.get('saved', []);
     var h = '<div class="ch-head"><h2>' + esc(m.title) + '</h2>';
     var cl = calcsFor(id), CMAX = 4;
@@ -523,8 +537,10 @@
     if (!chText[id]) chText[id] = index.filter(function (e) { return e.ch === id; }).map(function (e) { return e.low; }).join(' ');
     return chText[id];
   }
-  function chapterFit(meta, terms, ms) {
+  function chapterFit(meta, terms, ms, phrase) {
     var title = (meta.title + ' ' + meta.short).toLowerCase(), kw = (meta.keywords || []).join(' | ').toLowerCase(), fit = 0, named = false;
+    // A whole multi-word phrase found in the title or keywords ("vomiting blood") beats words scattered through the text.
+    if (phrase && phrase.indexOf(' ') > 0 && (title.indexOf(phrase) >= 0 || kw.indexOf(phrase) >= 0)) fit += 10;
     for (var i = 0; i < terms.length; i++) {
       if (ms[i](title)) { fit += 3; named = true; }
       else if (ms[i](kw)) { fit += 2; named = true; }
@@ -532,11 +548,22 @@
     }
     return named ? fit : 0;
   }
+  // Pakistani brand names typed in clinic, mapped to the generic used in the chapters. The brands section of each chapter adds more as chapters load.
+  var BRAND = { panadol: 'paracetamol', calpol: 'paracetamol', brufen: 'ibuprofen', flagyl: 'metronidazole', augmentin: 'clavulan', amoxil: 'amoxicillin',
+    glucophage: 'metformin', risek: 'omeprazole', nexum: 'esomeprazole', disprin: 'aspirin', loprin: 'aspirin', ciproxin: 'ciprofloxacin', lasix: 'furosemide',
+    norvasc: 'amlodipine', concor: 'bisoprolol', ponstan: 'mefenamic', velosef: 'cefradine', zyloric: 'allopurinol', tegral: 'carbamazepine' };
+  function brandOf(t) {
+    if (BRAND[t]) return BRAND[t];
+    if (!brands[t] || drugs.some(function (d) { return d.low === t; })) return null;   // a word that is also a generic stays as typed
+    return brands[t];
+  }
   function search(q) {
-    var terms = q.toLowerCase().replace(/[?,]/g, ' ').split(/\s+/).filter(function (t) { return t.length > 1; });
+    var phrase = q.toLowerCase().replace(/[?,]/g, ' ').replace(/\s+/g, ' ').trim(), swapped = [];
+    var terms = phrase.split(' ').filter(function (t) { return t.length > 1; }).map(function (t) {
+      var g = brandOf(t); if (g) { swapped.push([t, g]); return g; } return t; });
     if (!terms.length) return { terms: [], hits: [], chs: [], hl: [] };
     var ms = terms.map(matcher), fits = {}, hits = [];
-    book.chapters.forEach(function (c) { var f = chapterFit(c, terms, ms); if (f) fits[c.id] = f; });
+    book.chapters.forEach(function (c) { var f = chapterFit(c, terms, ms, phrase); if (f) fits[c.id] = f; });
     index.forEach(function (e) {
       var fit = fits[e.ch] || 0;
       if (!ms.every(function (m) { return m(e.low); }) && !(fit && e.sec === '1' && !e.id)) return;
@@ -549,7 +576,7 @@
     var chs = Object.keys(fits).sort(function (a, b) {
       var ca = commonIds().indexOf(a) >= 0 ? 1 : 0, cb = commonIds().indexOf(b) >= 0 ? 1 : 0;
       return fits[b] - fits[a] || cb - ca; }).slice(0, 5);
-    return { terms: terms, hits: hits.slice(0, 60), chs: chs, hl: hlTerms(terms) };
+    return { terms: terms, hits: hits.slice(0, 60), chs: chs, hl: hlTerms(terms), brands: swapped };
   }
 
   function snippet(text, terms) {
@@ -628,7 +655,9 @@
         .slice(0, 4).map(function (d) {
         return '<a class="res res-drug" href="#' + d.ch + '-s4" data-anchor="' + esc(d.row) + '" data-row="1"><div class="res-path">Dose · ' + esc(metas[d.ch].title) + '</div><div class="res-h">' + esc(d.name) + '</div></a>'; }).join('');
       var calcHtml = ch.map(function (c) { return '<a class="res res-calc" href="#calc/' + c.id + '"><div class="res-path">Calculator</div><div class="res-h">' + esc(c.name) + '</div><div class="res-snip">' + esc(c.about) + '</div></a>'; }).join('');
-      var top = chHtml + drugHtml + calcHtml;
+      var brandNote = (r.brands || []).map(function (b) { return '<p class="didyou"><b>' + esc(b[0][0].toUpperCase() + b[0].slice(1)) + '</b> is a brand of <b>' + esc(b[1] === 'clavulan' ? 'amoxicillin + clavulanic acid (co-amoxiclav)' : b[1] === 'mefenamic' ? 'mefenamic acid' : b[1]) + '</b>. Showing the generic.</p>'; }).join('');
+      var top = brandNote + chHtml + drugHtml + calcHtml;
+      if (!chHtml && !drugHtml && !calcHtml && !r.hits.length && brandNote) return brandNote + '<p class="empty">This medicine is not covered in any chapter yet.</p>';
       return top + r.hits.map(function (h) {
         var e = h.e, m = metas[e.ch], labels = book.sectionLabels || {};
         var path = m.title + (/^\d+$/.test(e.sec) && e.sec !== '0' ? ' · ' + e.sec + ' ' + (labels[e.sec] || e.secTitle) : ' · About');
