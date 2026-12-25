@@ -381,16 +381,16 @@
       num('mod', 'Moderate exacerbations in the last year', { unit: '', min: 0, max: 20, step: 1, hint: 'Needing steroids or antibiotics.' }),
       num('hosp', 'Exacerbations leading to hospital admission in the last year', { unit: '', min: 0, max: 20, step: 1 })],
     compute: function (v) {
-      var e = (v.mod + v.hosp) >= 2 || v.hosp >= 1, hi = v.mmrc >= 2 || (v.cat != null && v.cat !== '' && v.cat >= 10);
+      var e = (v.mod + v.hosp) >= 1, hi = v.mmrc >= 2 || (v.cat != null && v.cat !== '' && v.cat >= 10);
       var g = e ? 'E' : hi ? 'B' : 'A';
       return { v: 'Group ' + g, u: '', lvl: g === 'A' ? 'ok' : g === 'B' ? 'warn' : 'bad',
         h: g === 'E' ? 'Exacerbation risk' : g === 'B' ? 'More symptoms, low exacerbation risk' : 'Fewer symptoms, low exacerbation risk',
         t: { A: 'Start a long-acting bronchodilator (GOLD 2027: a LAMA).', B: 'Start LABA + LAMA; assess for pulmonary rehabilitation.', E: 'Start LABA + LAMA; consider adding ICS if blood eosinophils are 300/µL or more; pulmonary rehabilitation.' }[g],
-        x: ['Group E uses the established rule: 2 or more moderate exacerbations, or 1 or more hospitalised.'] };
+        x: ['Since GOLD 2026, one moderate exacerbation in the past year is enough for group E.'] };
     },
-    formula: 'E: 2 or more moderate exacerbations, or 1 or more leading to admission. Otherwise B if mMRC ≥2 or CAT ≥10, else A.',
-    source: 'Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2023–2027 reports, ABE assessment tool.',
-    examples: [{ in: { mmrc: 2, mod: 0, hosp: 0 }, out: 'Group B', note: 'GOLD: mMRC 2, no exacerbations = B' }, { in: { mmrc: 1, mod: 0, hosp: 1 }, out: 'Group E', note: 'One admission = E' }]
+    formula: 'E: 1 or more moderate or severe exacerbation in the past year. Otherwise B if mMRC ≥2 or CAT ≥10, else A.',
+    source: 'Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2026 report, ABE assessment tool.',
+    examples: [{ in: { mmrc: 2, mod: 0, hosp: 0 }, out: 'Group B', note: 'GOLD: mMRC 2, no exacerbations = B' }, { in: { mmrc: 1, mod: 0, hosp: 1 }, out: 'Group E', note: 'One admission = E' }, { in: { mmrc: 1, mod: 1, hosp: 0 }, out: 'Group E', note: 'GOLD 2026: one moderate exacerbation = E' }]
   });
 
   C.push({
@@ -428,7 +428,7 @@
   /* ===== Liver ===== */
   C.push({
     id: 'childpugh', name: 'Child–Pugh score', short: 'Child–Pugh', cat: 'liver',
-    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'gca', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti', 'sebderm', 'ugib'],
+    chapters: ['cld', 'hepb', 'hepc', 'af', 'bph', 'oab', 'ibs', 'ra', 'aav', 'abpa', 'abscess', 'alcohol', 'axspa', 'cpa', 'dcm', 'diverticular', 'hcc', 'hepd', 'hp', 'ild', 'liverabs', 'pah', 'parasites', 'postmi', 'pud', 'reactarth', 'ssc', 'sti', 'sebderm', 'ugib'],
     about: 'Severity of cirrhosis; also used by drug labels for liver dose limits.',
     fields: [BILI, ALB, INR, sel('asc', 'Ascites', [['None', 1], ['Slight (controlled with diuretics)', 2], ['Moderate to severe (or refractory)', 3]]),
       sel('he', 'Hepatic encephalopathy', [['None', 1], ['Grade 1–2 (or controlled with medicine)', 2], ['Grade 3–4 (or refractory)', 3]])],

@@ -30,3 +30,5 @@
 #wm { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 body:not(.gated) .prose { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 @media print { body { display: none !important; } }
+.cover { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: grid; place-items: center; padding: 16px; }
+.cover .auth-card { margin: 0; }

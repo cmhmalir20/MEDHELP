@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MEDHELP</string>
+    <string name="offline_title">Internet needed</string>
+    <string name="offline_text">MEDHELP works only with an internet connection. Turn on Wi-Fi or mobile data, then try again.</string>
+    <string name="retry">Try again</string>
+</resources>
