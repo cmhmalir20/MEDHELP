@@ -551,17 +551,51 @@
   // Pakistani brand names typed in clinic, mapped to the generic used in the chapters. The brands section of each chapter adds more as chapters load.
   var BRAND = { panadol: 'paracetamol', calpol: 'paracetamol', brufen: 'ibuprofen', flagyl: 'metronidazole', augmentin: 'clavulan', amoxil: 'amoxicillin',
     glucophage: 'metformin', risek: 'omeprazole', nexum: 'esomeprazole', disprin: 'aspirin', loprin: 'aspirin', ciproxin: 'ciprofloxacin', lasix: 'furosemide',
-    norvasc: 'amlodipine', concor: 'bisoprolol', ponstan: 'mefenamic', velosef: 'cefradine', zyloric: 'allopurinol', tegral: 'carbamazepine' };
+    norvasc: 'amlodipine', concor: 'bisoprolol', ponstan: 'mefenamic', velosef: 'cefradine', zyloric: 'allopurinol', tegral: 'carbamazepine',
+    jardiance: 'empagliflozin', diampa: 'empagliflozin', xarelto: 'rivaroxaban', lantus: 'glargine', getryl: 'glimepiride', novidat: 'ciprofloxacin', azomax: 'azithromycin',
+    montika: 'montelukast', cefspan: 'cefixime', xanax: 'alprazolam', lexotanil: 'bromazepam', rivotril: 'clonazepam', ativan: 'lorazepam', stilnox: 'zolpidem' };
   function brandOf(t) {
     if (BRAND[t]) return BRAND[t];
     if (!brands[t] || drugs.some(function (d) { return d.low === t; })) return null;   // a word that is also a generic stays as typed
     return brands[t];
   }
+  // Complaints as patients and doctors say them, with the chapters to show first, most urgent or most likely first.
+  // Checked by tools/test-search.js: add a line there for every new entry here.
+  var COMPLAINTS = [
+    [/\b(short(ness)? of breath|sob|breathless(ness)?|dyspn(o?ea|oeic)|difficulty (in )?breathing|can'?t breathe|saa?ns)\b/, ['asthma', 'copd', 'hf', 'cap', 'vte', 'ptx', 'ida']],
+    [/\b((one|left|right|unilateral|single) (leg|calf) (swell\w*|swollen|pain)|swollen (calf|one leg|left leg|right leg)|calf (pain|swelling)|leg swelling one side)\b/, ['vte', 'cellulitis', 'varicose', 'pad']],
+    [/\b((leg|legs|feet|foot|ankle|pedal) (swell\w*|swollen|o?edema)|swollen (leg|legs|feet|ankles?))\b/, ['vte', 'hf', 'nephrotic', 'cld', 'ckd', 'varicose']],
+    [/\b(suicid\w*|self[- ]?harm\w*|(wants?|wish(es)?|wishing) to die|kill(ing)? (him|her|my|them)sel(f|ves)|end (his|her|my|their) life)\b/, ['depression', 'bipolar', 'gad']],
+    [/\b(chest pain|chest tightness|chest heaviness)\b/, ['chestpain', 'ihd', 'vte', 'ptx', 'gerd']],
+    [/\b((stomach|abdominal|tummy|belly|epigastric) (pain|ache)|stomach ?ache)\b/, ['dyspepsia', 'pud', 'gallstones', 'pancreatitis', 'colic', 'ibs']],
+    [/\b(low (hb|h(a)?emoglobin)|pallor|pale)\b/, ['ida', 'b12', 'thal', 'acd']],
+    [/\b(numb(ness)?( in)?( the)? (feet|foot|toes)|(feet|foot|toes) numb(ness)?|burning (feet|soles))\b/, ['neuropain', 'diabfoot', 'b12', 't2dm']],
+    [/\b(yellow(ing)? (of )?(the )?(eyes?|skin)|yellowness|yarqan|jaundice)\b/, ['hepa', 'hepe', 'hepb', 'gallstones', 'dili', 'cld']],
+    [/\b(fever (with|and) rash|rash (with|and) fever)\b/, ['dengue', 'typhoid', 'drugrash', 'sle', 'aosd']],
+    [/\b(bukhar|bukhaar)\b/, ['typhoid', 'malaria', 'dengue', 'urti', 'tb']],
+    [/\b(pregnan\w* (with )?(high )?(bp|blood pressure|hypertension)|(bp|blood pressure|hypertension) (in|and|with) pregnan\w*|pre-?eclampsia|eclampsia)\b/, ['htn']],
+    [/\b(face droop\w*|facial droop\w*|slurred speech|speech slurr\w*|weakness (on |of )?one side|one[- ]sided weakness|falij|faalij)\b/, ['stroke', 'bell']],
+    [/\b(chakk?ar)\b/, ['bppv', 'syncope', 'hypogly', 'ida']],
+    [/\b(dka|ketoacidosis|hhs)\b/, ['t2dm']],
+    [/\b(deworm\w*|worms?)\b/, ['parasites']],
+    [/\b(hair ?fall|hair loss)\b/, ['hairloss']],
+    [/\b(bed ?bugs?)\b/, ['scabies', 'urticaria']],
+    [/\b(can'?t sleep|unable to sleep|sleeplessness|poor sleep|sleep problem|neend)\b/, ['insomnia', 'depression', 'gad', 'osa']],
+    [/\b(cough(ing)? (up )?blood|h(a)?emoptysis|blood in sputum)\b/, ['tb', 'lungca', 'bronchiectasis', 'vte', 'posttb']]
+  ];
+  function complaintChapters(phrase) {
+    for (var i = 0; i < COMPLAINTS.length; i++) if (COMPLAINTS[i][0].test(phrase)) return COMPLAINTS[i][1].filter(function (id) { return metas[id]; });
+    return null;
+  }
+  // Emergencies with no chapter: say so plainly instead of showing an unrelated page.
+  var NO_CHAPTER = /\b(snake ?bite|scorpion|heat ?stroke|congo|cchf|poison\w*|organophosphate|unconscious|coma|mening(itis|ism)|burns?|drowning|electric shock)\b/;
+
   function search(q) {
     var phrase = q.toLowerCase().replace(/[?,]/g, ' ').replace(/\s+/g, ' ').trim(), swapped = [];
     var terms = phrase.split(' ').filter(function (t) { return t.length > 1; }).map(function (t) {
       var g = brandOf(t); if (g) { swapped.push([t, g]); return g; } return t; });
     if (!terms.length) return { terms: [], hits: [], chs: [], hl: [] };
+    var named = complaintChapters(phrase);
     var ms = terms.map(matcher), fits = {}, hits = [];
     book.chapters.forEach(function (c) { var f = chapterFit(c, terms, ms, phrase); if (f) fits[c.id] = f; });
     index.forEach(function (e) {
@@ -576,6 +610,11 @@
     var chs = Object.keys(fits).sort(function (a, b) {
       var ca = commonIds().indexOf(a) >= 0 ? 1 : 0, cb = commonIds().indexOf(b) >= 0 ? 1 : 0;
       return fits[b] - fits[a] || cb - ca; }).slice(0, 5);
+    if (named) {
+      chs = named;
+      // Text matches from the chapters named for this complaint come first, others stay below them.
+      hits.sort(function (a, b) { return (named.indexOf(a.e.ch) < 0 ? 1 : 0) - (named.indexOf(b.e.ch) < 0 ? 1 : 0) || b.score - a.score; });
+    }
     return { terms: terms, hits: hits.slice(0, 60), chs: chs, hl: hlTerms(terms), brands: swapped };
   }
 
@@ -656,7 +695,8 @@
         return '<a class="res res-drug" href="#' + d.ch + '-s4" data-anchor="' + esc(d.row) + '" data-row="1"><div class="res-path">Dose · ' + esc(metas[d.ch].title) + '</div><div class="res-h">' + esc(d.name) + '</div></a>'; }).join('');
       var calcHtml = ch.map(function (c) { return '<a class="res res-calc" href="#calc/' + c.id + '"><div class="res-path">Calculator</div><div class="res-h">' + esc(c.name) + '</div><div class="res-snip">' + esc(c.about) + '</div></a>'; }).join('');
       var brandNote = (r.brands || []).map(function (b) { return '<p class="didyou"><b>' + esc(b[0][0].toUpperCase() + b[0].slice(1)) + '</b> is a brand of <b>' + esc(b[1] === 'clavulan' ? 'amoxicillin + clavulanic acid (co-amoxiclav)' : b[1] === 'mefenamic' ? 'mefenamic acid' : b[1]) + '</b>. Showing the generic.</p>'; }).join('');
-      var top = brandNote + chHtml + drugHtml + calcHtml;
+      var noCh = NO_CHAPTER.test(q.toLowerCase()) && !r.chs.length ? '<p class="didyou"><b>No chapter covers this.</b> If this is an emergency, start basic life support and transfer now.' + (r.hits.length ? ' The results below only mention the words.' : '') + '</p>' : '';
+      var top = noCh + brandNote + chHtml + drugHtml + calcHtml;
       if (!chHtml && !drugHtml && !calcHtml && !r.hits.length && brandNote) return brandNote + '<p class="empty">This medicine is not covered in any chapter yet.</p>';
       return top + r.hits.map(function (h) {
         var e = h.e, m = metas[e.ch], labels = book.sectionLabels || {};
@@ -677,6 +717,9 @@
       var html = resultsHtml(inp.value);
       if (!ready) { res.innerHTML = notReady() + html; return; }
       if (html) { res.innerHTML = html; return; }
+      if (NO_CHAPTER.test(inp.value.toLowerCase())) {
+        res.innerHTML = '<p class="didyou"><b>No chapter covers this yet.</b> If this is an emergency, start basic life support and transfer now.</p>'; return;
+      }
       // Nothing matched: try the nearest spelling of each word.
       var fixed = correctQuery(inp.value);
       if (fixed && (html = resultsHtml(fixed))) {
@@ -938,7 +981,7 @@
     view.innerHTML = '<p class="empty">The chapters could not be loaded. Check your connection and reopen the app.<br><small>' + esc(err.message) + '</small></p>';
   });
 
-  // Offline support when installed as a web app (ignored where service workers are unavailable).
+  // Saves the app shell for faster starts (ignored where service workers are unavailable).
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) { /* not allowed here */ }
   }

@@ -10,7 +10,8 @@
   var auth = firebase.auth();
   var db = firebase.firestore();
   if (window.OPD_EMULATOR) { auth.useEmulator('http://127.0.0.1:9099'); db.useEmulator('127.0.0.1', 8080); } // local testing only
-  try { db.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) { /* offline cache unavailable */ }
+  try { db.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) { /* no device cache */ }
+  // The device cache only saves mobile data. The app never opens from it: every launch must first be confirmed by the server.
 
   var view = document.getElementById('view');
   var tabs = document.querySelector('.tabs');
@@ -24,6 +25,7 @@
   function gate(on) { document.body.classList.toggle('gated', on); if (tabs) tabs.hidden = on; }
   function friendly(err) {
     var c = (err && err.code) || '';
+    if (isNet(err)) return 'No internet connection. Connect and try again.';
     var map = {
       'auth/invalid-credential': 'Email or password is wrong.',
       'auth/wrong-password': 'Email or password is wrong.',
@@ -36,6 +38,134 @@
       'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.'
     };
     return map[c] || (err && err.message) || 'Something went wrong.';
+  }
+
+  /* ---------- Online only ---------- */
+  function isNet(e) { var c = (e && e.code) || ''; return c === 'no-net' || c === 'unavailable' || c === 'auth/network-request-failed' || c === 'deadline-exceeded'; }
+  function isDenied(e) { return !!e && e.code === 'permission-denied'; }
+  // Firestore can wait for ever on a dead connection, so every check has a time limit.
+  function online(p, ms) {
+    return new Promise(function (ok, no) {
+      var t = setTimeout(function () { no({ code: 'no-net' }); }, ms || 15000);
+      p.then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); no(e); });
+    });
+  }
+  function fromServer(ref, ms) { return online(ref.get({ source: 'server' }), ms); }
+  function netScreen() {
+    gate(true); bar('MEDHELP', 'No internet connection');
+    view.innerHTML = '<div class="auth-card"><h2>Internet needed</h2><p class="auth-lead">MEDHELP works only with an internet connection. Turn on Wi-Fi or mobile data, then try again.</p>' +
+      '<button class="btn btn-main" id="retryBtn" type="button">Try again</button></div>';
+    document.getElementById('retryBtn').onclick = function () { location.reload(); };
+  }
+  // Covers the open chapter: 'net' = connection lost, 'pause' = the app is not in front (see Screen protection).
+  function cover(kind, on) {
+    var id = 'cover-' + kind, el = document.getElementById(id);
+    if (!on) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('div'); el.id = id; el.className = 'cover';
+    el.innerHTML = kind === 'net' ? '<div class="auth-card"><h2>Internet needed</h2><p class="auth-lead">The connection was lost. This page comes back by itself when you are online again.</p><button class="btn btn-main" type="button">Try again</button></div>'
+      : '<div class="auth-card"><h2>MEDHELP is hidden</h2><p class="auth-lead">Tap here to continue reading.</p></div>';
+    var b = el.querySelector('button'); if (b) b.onclick = function () { heartbeat(); };
+    document.body.appendChild(el);
+  }
+  // While the app is open: confirms access, the registered device and the connection, and picks up newly uploaded chapters.
+  var beating = false, stale = false, seenVersion = '';
+  function heartbeat() {
+    if (!started || beating || !user) return;
+    beating = true;
+    fromServer(db.collection('book').doc('meta'), 10000).then(function (m) {
+      beating = false; cover('net', false);
+      var v = m.exists ? String(m.data().version || '') : '';
+      if (v && seenVersion && v !== seenVersion) { stale = true; if (!/^#[a-z0-9]+(-s|$)/.test(location.hash) || /^#(chapters|drugs|calc|search|saved|admin)/.test(location.hash)) refresh(); }
+    }, function (e) {
+      beating = false;
+      if (isDenied(e)) location.reload(); else cover('net', true);
+    });
+  }
+  // New chapter text is not swapped in under someone who is reading; it loads when they move to another page.
+  function refresh() { if (stale && window.OPDApp) { stale = false; window.OPDApp.reload(); } }
+  function watchConnection() {
+    setInterval(function () { if (!document.hidden) heartbeat(); }, 180000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) heartbeat(); });
+    window.addEventListener('online', heartbeat);
+    window.addEventListener('offline', function () { setTimeout(function () { if (!navigator.onLine) cover('net', true); }, 5000); });
+    window.addEventListener('hashchange', refresh);
+  }
+
+  /* ---------- Screen protection ----------
+     A web page cannot switch off the phone's screenshot button. This hides the text when the app is not in front
+     (snipping tools, app switcher, screen-share pickers), blocks copy and print, and keeps the doctor's email on every page. */
+  function protectScreen() {
+    if (admin) return;
+    function away() { cover('pause', true); }
+    function back() { if (!document.hidden && document.hasFocus()) cover('pause', false); }
+    window.addEventListener('blur', away);
+    window.addEventListener('focus', function () { cover('pause', false); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) away(); else back(); });
+    document.addEventListener('pointerdown', function () { setTimeout(back, 0); });
+    function key(e) {
+      var snip = e.key === 'PrintScreen' || (e.metaKey && e.shiftKey);
+      var print = (e.ctrlKey || e.metaKey) && /^[ps]$/i.test(e.key || '');
+      if (!snip && !print) return;
+      if (print) { e.preventDefault(); return; }
+      away(); setTimeout(back, 2500);
+      try { navigator.clipboard.writeText('MEDHELP').catch(function () {}); } catch (x) { /* clipboard not available */ }
+    }
+    window.addEventListener('keydown', key); window.addEventListener('keyup', key);
+    ['copy', 'cut', 'contextmenu', 'dragstart'].forEach(function (t) {
+      document.addEventListener(t, function (e) { if (!(e.target.closest && e.target.closest('input, textarea'))) e.preventDefault(); });
+    });
+  }
+
+  /* ---------- One device per account ----------
+     The first device a doctor opens is registered in devices/{uid}. The rules then serve chapters only to that sign-in.
+     The key is random, stays on the device, and can be written but never read back by the doctor. */
+  function deviceKey() {
+    var k = null; try { k = localStorage.getItem('opd.device'); } catch (e) { /* no storage */ }
+    if (k) return k;
+    var a = new Uint8Array(24); crypto.getRandomValues(a);
+    k = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    try { localStorage.setItem('opd.device', k); } catch (e) { /* no storage */ }
+    return k;
+  }
+  function deviceLabel() {
+    var u = navigator.userAgent;
+    var os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Other device';
+    var br = /Edg\//.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung browser' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'browser';
+    return os + ', ' + br;
+  }
+  function claimDevice() {
+    // Before the new rules are pasted into Firebase this document cannot be read; the app then works without the limit.
+    return fromServer(db.collection('policy').doc('deviceLock')).then(function () { return true; }, function (e) { if (isDenied(e)) return false; throw e; }).then(function (enforced) {
+      if (!enforced) return true;
+      return user.getIdTokenResult().then(function (t) {
+        return online(db.collection('devices').doc(user.uid).set({ key: deviceKey(), authTime: Number(t.claims.auth_time), label: deviceLabel(), at: firebase.firestore.FieldValue.serverTimestamp() }));
+      }).then(function () { return true; }, function (e) { if (isDenied(e)) return false; throw e; });
+    });
+  }
+  function deviceScreen(asked) {
+    gate(true); bar('MEDHELP', 'One device per account');
+    view.innerHTML = '<div class="auth-card"><h2>This account is registered on another device</h2>' +
+      '<p class="auth-lead">Each subscription works on one device. Open MEDHELP on the device you used first, or ask the editor to move your account to this one.</p>' +
+      '<p class="auth-who">Signed in as <b>' + esc(user.email) + '</b></p>' +
+      '<p class="auth-msg" id="mvMsg" role="status">' + (asked ? 'Request sent. After the editor approves the move, tap "Try again".' : '') + '</p>' +
+      '<div class="auth-links">' + (asked ? '' : '<button class="btn btn-main" id="mvBtn" type="button">Ask to move to this device</button>') +
+      '<button class="btn" id="retryBtn" type="button">Try again</button><button class="btn" id="outBtn" type="button">Sign out</button></div></div>';
+    document.getElementById('retryBtn').onclick = function () { location.reload(); };
+    document.getElementById('outBtn').onclick = function () { leave(); };
+    var mv = document.getElementById('mvBtn');
+    if (mv) mv.onclick = function () {
+      mv.disabled = true;
+      online(db.collection('users').doc(user.uid).update({ moveAskedAt: firebase.firestore.FieldValue.serverTimestamp() }))
+        .then(function () { deviceScreen(true); }, function (e) { mv.disabled = false; var m = document.getElementById('mvMsg'); m.className = 'auth-msg err'; m.textContent = friendly(e); });
+    };
+  }
+  // Signs out and removes the chapters saved on this device.
+  function leave() {
+    started = false;
+    try { localStorage.removeItem('opd.contentVersion'); } catch (e) { /* no storage */ }
+    return auth.signOut().then(function () { return db.terminate(); }).then(function () { return db.clearPersistence(); })
+      .catch(function () {}).then(function () { location.replace(location.pathname); });
   }
 
   /* ---------- Screens ---------- */
@@ -98,38 +228,39 @@
         : 'Your account is waiting for the editor to approve it. This page opens the guide by itself as soon as you are approved.') + '</p>' +
       '<p class="auth-who">Signed in as <b>' + esc(user.email) + '</b></p>' +
       '<button class="btn" id="outBtn" type="button">Sign out</button></div>';
-    document.getElementById('outBtn').onclick = function () { auth.signOut(); };
+    document.getElementById('outBtn').onclick = function () { leave(); };
   }
 
   /* ---------- Data ---------- */
   function ensureProfile() {
     var ref = db.collection('users').doc(user.uid);
-    return ref.get().then(function (snap) {
+    return fromServer(ref).then(function (snap) {
       if (snap.exists) return snap.data();
       var p = { email: user.email || '', name: user.displayName || signupName || '', status: 'pending', requestedAt: firebase.firestore.FieldValue.serverTimestamp() };
-      return ref.set(p).then(function () { return p; });
+      return online(ref.set(p)).then(function () { return p; });
     });
   }
   function checkAdmin() {
-    return db.collection('admins').doc(user.uid).get().then(function (s) { return s.exists; }, function () { return false; })
-      .then(function (yes) {
-        if (yes) return true;
-        // First sign-in by the editor's email creates the admin record (allowed only for that email by the rules).
-        return db.collection('admins').doc(user.uid).set({ email: user.email }).then(function () { return true; }, function () { return false; });
-      });
+    var ref = db.collection('admins').doc(user.uid);
+    return fromServer(ref).then(function (s) {
+      if (s.exists) return true;
+      if (!user.emailVerified) return false;
+      // First sign-in by the editor's email creates the admin record (allowed only for that email by the rules).
+      return online(ref.set({ email: user.email })).then(function () { return true; }, function (e) { if (isNet(e)) throw e; return false; });
+    }, function (e) { if (isNet(e)) throw e; return false; });
   }
   // One read per launch when nothing changed: book/meta carries a content version; chapters come from the
   // device cache when the version matches, and from the server only after a new upload (or if the cache is incomplete).
   var lastBook = null;   // chapter list from the last content load, for the Admin review-date list
   function fetchContent() {
     var empty = { book: { bookTitle: 'MEDHELP', bookSubtitle: 'Adult OPD guide for medical officers', sectionLabels: {}, groups: [], chapters: [] }, md: {} };
-    return db.collection('book').doc('meta').get().then(function (meta) {
+    return fromServer(db.collection('book').doc('meta')).then(function (meta) {
       if (!meta.exists) return empty;
       var data = meta.data(), book = JSON.parse(data.json), ver = String(data.version || ''), key = 'opd.contentVersion';
-      lastBook = book;
+      lastBook = book; seenVersion = ver;
       var ids = book.chapters.map(function (c) { return c.id; });
       function pack(qs) { var md = {}; qs.forEach(function (d) { md[d.id] = d.data().md; }); return { book: book, md: md }; }
-      function server() { return db.collection('chapters').get().then(function (qs) { try { if (ver) localStorage.setItem(key, ver); } catch (e) { /* no storage */ } return pack(qs); }); }
+      function server() { return online(db.collection('chapters').get({ source: 'server' }), 90000).then(function (qs) { try { if (ver) localStorage.setItem(key, ver); } catch (e) { /* no storage */ } return pack(qs); }); }
       var cached = null; try { cached = localStorage.getItem(key); } catch (e) { /* no storage */ }
       if (!ver || cached !== ver) return server();
       return db.collection('chapters').get({ source: 'cache' }).then(function (qs) {
@@ -165,7 +296,7 @@
       var row = document.createElement('div'); row.className = 'set-row'; row.id = 'acctRow';
       row.innerHTML = '<span class="acct">' + esc(user.email) + '</span><button class="btn btn-small" id="soBtn" type="button">Sign out</button>';
       about.parentNode.insertBefore(row, about);
-      document.getElementById('soBtn').onclick = function () { auth.signOut(); };
+      document.getElementById('soBtn').onclick = function () { leave(); };
     }
     var tin = document.querySelector('.tabs-in');
     if (admin && tin && !tin.querySelector('[data-tab="admin"]')) {
@@ -179,7 +310,7 @@
   var started = false;
   function load() {
     return new Promise(function (resolve, reject) {
-      var unsubProfile = null;
+      var unsubProfile = null, opening = false;
       auth.getRedirectResult().catch(function () {});
       auth.onAuthStateChanged(function (u) {
         if (unsubProfile) { unsubProfile(); unsubProfile = null; }
@@ -191,31 +322,37 @@
           if (started) { location.replace(location.pathname); return; }
           return signInScreen();
         }
-        user = u;
+        user = u; opening = false; gate(true);
         view.innerHTML = '<p class="loading">Checking your access…</p>';
         checkAdmin().then(function (isA) {
           admin = isA;
           return ensureProfile();
-        }).then(function () {
+        }).then(function (p) {
+          profile = p;
           // Live updates: the waiting screen opens by itself once the editor approves.
           unsubProfile = db.collection('users').doc(user.uid).onSnapshot(function (s) {
             profile = s.data() || profile;
             var ok = admin || (profile && profile.status === 'approved');
-            if (!ok) { gate(true); return pendingScreen(profile && profile.status); }
-            if (document.body.classList.contains('gated') || !started) {
-              gate(false); watermark(user.email); addChrome();
-              view.innerHTML = '<p class="loading">Loading chapters…</p>';
-              fetchContent().then(function (res) {
-                if (!started) { started = true; resolve(res); }
+            if (!ok) { opening = false; gate(true); return pendingScreen(profile && profile.status); }
+            if (opening) return;
+            opening = true;
+            view.innerHTML = '<p class="loading">Loading chapters…</p>';
+            (admin ? Promise.resolve(true) : claimDevice()).then(function (mine) {
+              if (!mine) return deviceScreen(false);
+              return fetchContent().then(function (res) {
+                gate(false); watermark(user.email); addChrome();
+                if (!started) { started = true; watchConnection(); protectScreen(); resolve(res); }
                 else { pendingContent = res; window.OPDApp && window.OPDApp.reload(); }
-              }).catch(function (e) {
-                view.innerHTML = '<p class="empty">Chapters could not be loaded. ' + esc(friendly(e)) + '</p>';
               });
-            }
-          }, function (e) { view.innerHTML = '<p class="empty">' + esc(friendly(e)) + '</p>'; });
+            }).catch(function (e) {
+              if (isNet(e)) return netScreen();
+              view.innerHTML = '<p class="empty">Chapters could not be loaded. ' + esc(friendly(e)) + '</p>';
+            });
+          }, function (e) { if (isNet(e)) return netScreen(); view.innerHTML = '<p class="empty">' + esc(friendly(e)) + '</p>'; });
         }).catch(function (e) {
+          if (isNet(e)) return netScreen();
           view.innerHTML = '<div class="auth-card"><p class="auth-msg err">' + esc(friendly(e)) + '</p><button class="btn" id="outBtn" type="button">Sign out</button></div>';
-          document.getElementById('outBtn').onclick = function () { auth.signOut(); };
+          document.getElementById('outBtn').onclick = function () { leave(); };
         });
       });
     });
@@ -236,7 +373,8 @@
   /* ---------- Admin screen ---------- */
   function renderAdmin(el) {
     el.innerHTML = '<div class="admin"><p class="loading">Loading doctors…</p></div>';
-    db.collection('users').get().then(function (qs) {
+    var devs = {};
+    db.collection('devices').get().then(function (qs) { qs.forEach(function (d) { devs[d.id] = d.data(); }); }, function () { devs = null; }).then(function () { return db.collection('users').get(); }).then(function (qs) {
       var rows = []; qs.forEach(function (d) { var x = d.data(); x.uid = d.id; if (d.id !== user.uid) rows.push(x); });
       var order = { pending: 0, approved: 1, blocked: 2 };
       rows.sort(function (a, b) { return (order[a.status] - order[b.status]) || String(a.email).localeCompare(b.email); });
@@ -244,9 +382,15 @@
       var h = '<div class="admin">' +
         '<div class="eyebrow">Doctors · ' + n.pending + ' waiting, ' + n.approved + ' approved, ' + n.blocked + ' blocked</div><div class="ch-list">';
       if (!rows.length) h += '<p class="empty">Nobody has signed up yet.</p>';
+      function devLine(r) {
+        var d = devs && devs[r.uid]; if (!d) return '';
+        return '<br><span class="ch-sub">' + (d.open ? 'Next device they open will be registered' : 'Device: ' + esc(d.label)) + (r.moveAskedAt && !d.open ? ' · <b>asks to move to a new device</b>' : '') + '</span>';
+      }
+      if (!devs) h += '<p class="empty">The one-device limit is off. Paste the new Firestore rules to switch it on.</p>';
       rows.forEach(function (r) {
         h += '<div class="u-row"><div class="u-meta"><b>' + esc(r.name || '(no name)') + '</b><br><span class="ch-sub">' + esc(r.email) + '</span><br>' +
-          '<span class="pill ' + (r.status === 'approved' ? 'approved' : 'draft') + '">' + esc(r.status) + '</span></div><div class="u-act">' +
+          '<span class="pill ' + (r.status === 'approved' ? 'approved' : 'draft') + '">' + esc(r.status) + '</span>' + devLine(r) + '</div><div class="u-act">' +
+          (devs && devs[r.uid] && !devs[r.uid].open ? '<button class="btn btn-small' + (r.moveAskedAt ? ' btn-main' : '') + '" data-move="' + esc(r.uid) + '">Allow new device</button>' : '') +
           (r.status !== 'approved' ? '<button class="btn btn-small btn-main" data-uid="' + esc(r.uid) + '" data-set="approved">Approve</button>' : '') +
           (r.status !== 'blocked' ? '<button class="btn btn-small" data-uid="' + esc(r.uid) + '" data-set="blocked">' + (r.status === 'approved' ? 'Remove access' : 'Decline') + '</button>' : '') +
           '</div></div>';
@@ -261,6 +405,15 @@
         b.onclick = function () {
           b.disabled = true;
           db.collection('users').doc(b.dataset.uid).update({ status: b.dataset.set, reviewedAt: firebase.firestore.FieldValue.serverTimestamp() })
+            .then(function () { renderAdmin(el); }, function (e) { b.disabled = false; alert(friendly(e)); });
+        };
+      });
+      el.querySelectorAll('[data-move]').forEach(function (b) {
+        b.onclick = function () {
+          b.disabled = true;
+          // The old device stops working at once and cannot register itself again.
+          db.collection('devices').doc(b.dataset.move).update({ open: true, authTime: 0 })
+            .then(function () { return db.collection('users').doc(b.dataset.move).update({ moveAskedAt: firebase.firestore.FieldValue.delete() }); })
             .then(function () { renderAdmin(el); }, function (e) { b.disabled = false; alert(friendly(e)); });
         };
       });
@@ -282,16 +435,20 @@
   function loadReports(box) {
     db.collection('reports').orderBy('createdAt', 'desc').limit(100).get().then(function (qs) {
       if (qs.empty) { box.innerHTML = '<p class="empty">No reports yet.</p>'; return; }
-      var h = '<div class="ch-list">';
-      qs.forEach(function (d) {
+      var h = '<div class="ch-list">', docs = [], nClosed = 0;
+      qs.forEach(function (d) { docs.push(d); if (d.data().closedAt) nClosed++; });
+      docs.sort(function (a, b) { return (a.data().closedAt ? 1 : 0) - (b.data().closedAt ? 1 : 0); });
+      if (nClosed === docs.length) h = '<p class="empty">No open reports.</p>' + h;
+      docs.forEach(function (d) {
         var r = d.data(), when = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
         h += '<div class="u-row"><div class="u-meta"><b><a href="#' + esc(r.ch) + '-s' + esc(r.sec) + '">' + esc(r.chTitle || r.ch) + ' · ' + esc(r.sec) + ' ' + esc(r.secTitle) + '</a></b><br>' +
-          '<span>' + esc(r.text) + '</span><br><span class="ch-sub">' + esc(r.name || '') + ' ' + esc(r.email || '') + ' · ' + esc(when) + (r.version ? ' · ' + esc(r.version) : '') + '</span></div>' +
-          '<div class="u-act"><button class="btn btn-small" data-rep="' + esc(d.id) + '">Done</button></div></div>';
+          '<span>' + esc(r.text) + '</span><br><span class="ch-sub">' + esc(r.name || '') + ' ' + esc(r.email || '') + ' · ' + esc(when) + (r.version ? ' · ' + esc(r.version) : '') + '</span>' +
+          (r.closedAt ? '<br><span class="pill approved">closed</span> <span class="ch-sub">' + esc(r.closedAt.toDate ? r.closedAt.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '</span>' : '') + '</div>' +
+          (r.closedAt ? '' : '<div class="u-act"><button class="btn btn-small" data-rep="' + esc(d.id) + '">Mark as fixed</button></div>') + '</div>';
       });
       box.innerHTML = h + '</div>';
       box.querySelectorAll('[data-rep]').forEach(function (b) {
-        b.onclick = function () { b.disabled = true; db.collection('reports').doc(b.dataset.rep).delete().then(function () { b.closest('.u-row').remove(); }, function (e) { b.disabled = false; alert(friendly(e)); }); };
+        b.onclick = function () { b.disabled = true; db.collection('reports').doc(b.dataset.rep).update({ closedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function () { loadReports(box); }, function (e) { b.disabled = false; alert(friendly(e)); }); };
       });
     }, function (e) { box.innerHTML = '<p class="empty">Reports need the updated Firestore rules. ' + esc(friendly(e)) + '</p>'; });
   }
