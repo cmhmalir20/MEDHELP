@@ -15,6 +15,8 @@
 
   var view = document.getElementById('view');
   var tabs = document.querySelector('.tabs');
+  // Set inside the Android app (android/ in the repository). There the phone itself blocks screenshots.
+  var inApp = /MedhelpApp\//.test(navigator.userAgent);
   var user = null, admin = false, profile = null, signupName = '';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -35,6 +37,7 @@
       'auth/invalid-email': 'That email address does not look right.',
       'auth/network-request-failed': 'No internet connection. Connect and try again.',
       'auth/popup-closed-by-user': 'Google sign-in was closed before finishing.',
+      'app/google-failed': 'Google sign-in did not work on this phone. Use your email instead. If you have no password yet, type your email and tap "Forgot password?" to set one.',
       'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.'
     };
     return map[c] || (err && err.message) || 'Something went wrong.';
@@ -99,10 +102,12 @@
     if (admin) return;
     function away() { cover('pause', true); }
     function back() { if (!document.hidden && document.hasFocus()) cover('pause', false); }
-    window.addEventListener('blur', away);
-    window.addEventListener('focus', function () { cover('pause', false); });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) away(); else back(); });
-    document.addEventListener('pointerdown', function () { setTimeout(back, 0); });
+    if (!inApp) {
+      window.addEventListener('blur', away);
+      window.addEventListener('focus', function () { cover('pause', false); });
+      document.addEventListener('visibilitychange', function () { if (document.hidden) away(); else back(); });
+      document.addEventListener('pointerdown', function () { setTimeout(back, 0); });
+    }
     function key(e) {
       var snip = e.key === 'PrintScreen' || (e.metaKey && e.shiftKey);
       var print = (e.ctrlKey || e.metaKey) && /^[ps]$/i.test(e.key || '');
@@ -130,7 +135,7 @@
   }
   function deviceLabel() {
     var u = navigator.userAgent;
-    var os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Other device';
+    var os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : inApp ? 'Android app' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Other device';
     var br = /Edg\//.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung browser' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'browser';
     return os + ', ' + br;
   }
@@ -168,6 +173,19 @@
       .catch(function () {}).then(function () { location.replace(location.pathname); });
   }
 
+  // Google does not allow its sign-in page inside an app's web view. The Android app shows the phone's account sheet and sends back a token.
+  function appGoogleSignIn() {
+    var ch = window.MedhelpApp;
+    if (!ch) return Promise.reject({ code: 'app/google-failed' });
+    return new Promise(function (ok, no) {
+      ch.onmessage = function (ev) {
+        var r = {}; try { r = JSON.parse(ev.data); } catch (e) { /* handled below */ }
+        if (r.idToken) ok(r.idToken); else no({ code: r.error === 'cancelled' ? 'auth/popup-closed-by-user' : 'app/google-failed' });
+      };
+      ch.postMessage('google-sign-in');
+    }).then(function (t) { return auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(t)); });
+  }
+
   /* ---------- Screens ---------- */
   function signInScreen(done) {
     gate(true); bar('MEDHELP', 'Sign in to continue');
@@ -191,6 +209,7 @@
                        : '<button type="button" class="link" id="swap">I already have an account</button>') +
         '</div></div>';
       document.getElementById('gBtn').onclick = function () {
+        if (inApp) return appGoogleSignIn().catch(function (e) { draw(friendly(e), true); });
         var p = new firebase.auth.GoogleAuthProvider();
         p.setCustomParameters({ prompt: 'select_account' });
         auth.signInWithPopup(p).catch(function (e) {
